@@ -64,6 +64,7 @@
     buildKatana(camera);
     buildMace(camera);
     buildScythe(camera);
+    buildScepter(camera);
     buildShotgun(camera);
     buildRifle(camera);
     buildDeagle(camera);
@@ -297,6 +298,23 @@
     camera.add(g); player.scythe = g;
   }
 
+  // Mage's arcane scepter: a dark rod topped with a glowing floating crystal.
+  function buildScepter(camera) {
+    const g = new THREE.Group();
+    const rod = new THREE.MeshStandardMaterial({ color: 0x2a2230, roughness: 0.7, metalness: 0.3, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd4a83a, roughness: 0.4, metalness: 0.7, flatShading: true });
+    const crystal = new THREE.MeshStandardMaterial({ color: 0x9a5cff, emissive: 0x7a2cff, emissiveIntensity: 1.7, roughness: 0.25, metalness: 0.2 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 1.15, 8), rod); shaft.position.y = 0.2; g.add(shaft);
+    for (const wy of [-0.15, 0.1, 0.35]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), gold); band.position.y = wy; g.add(band); }
+    // ornate claw setting cradling a floating crystal
+    const setting = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.05, 0.14, 6), gold); setting.position.y = 0.83; g.add(setting);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; const claw = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.16, 4), gold); claw.position.set(Math.cos(a) * 0.07, 0.92, Math.sin(a) * 0.07); claw.rotation.x = Math.cos(a) * 0.5; claw.rotation.z = -Math.sin(a) * 0.5; g.add(claw); }
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), crystal); gem.position.y = 1.02; g.add(gem); player._scepterGem = gem;
+    g.position.set(0.4, -0.5, -0.72); g.rotation.set(-0.1, -0.35, 0.12); g.scale.setScalar(0.62); g.visible = false;
+    g.userData.rest = g.rotation.clone(); g.userData.home = g.position.clone();
+    camera.add(g); player.scepter = g;
+  }
+
   function buildShotgun(camera) {
     const g = new THREE.Group();
     const metal = new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: 0.4, metalness: 0.55 });
@@ -485,9 +503,9 @@
     player.shield3d = g;
   }
 
-  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, mace: player.mace, scythe: player.scythe, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
+  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
   function equipWeapon(which) {
-    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, mace: !!player.hasMace, scythe: !!player.hasScythe, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
+    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
     if (!have[which]) which = player.hasAxe ? 'axe' : 'fists';
     player._bowDrawing = false; player._bowCharge = 0; player._bowSnap = undefined;   // cancel any draw
     if (player.bowNock && player._nockHome) { player.bowNock.visible = true; player.bowNock.position.copy(player._nockHome); }
@@ -496,6 +514,7 @@
     if (player.katana) player.katana.visible = which === 'katana';
     if (player.mace) player.mace.visible = which === 'mace';
     if (player.scythe) player.scythe.visible = which === 'scythe';
+    if (player.scepter) player.scepter.visible = which === 'scepter';
     player.axe.visible = which === 'axe';
     if (player.sword) player.sword.visible = which === 'sword';
     if (player.shotgun) player.shotgun.visible = which === 'shotgun';
@@ -524,6 +543,7 @@
     if (player.hasKatana) order.push('katana');
     if (player.hasMace) order.push('mace');
     if (player.hasScythe) order.push('scythe');
+    if (player.hasScepter) order.push('scepter');
     if (player.hasShotgun) order.push('shotgun');
     if (player.hasRifle) order.push('rifle');
     if (player.hasDeagle) order.push('deagle');
@@ -531,7 +551,7 @@
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Desert Eagle' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Desert Eagle' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -549,8 +569,9 @@
     { key: 'katana', ic: '🗡️', name: 'Katana' },
     { key: 'scythe', ic: '🌾', name: 'Vampire Scythe' },
     { key: 'mace', ic: '🔨', name: 'Spiked Mace' },
+    { key: 'scepter', ic: '🪄', name: 'Arcane Scepter' },
   ];
-  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', scythe: 'hasScythe', mace: 'hasMace' };
+  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
   // Pack owned gear into the EARLIEST free slots — no fixed gaps: slot 1 = sack,
   // then each weapon you actually own fills 2, 3, 4… in order (nothing lands on
   // slot 6/8 while earlier slots sit empty).
@@ -657,6 +678,7 @@
     if (player.currentWeapon === 'shotgun') { fireShotgun(); return; }
     if (player.currentWeapon === 'rifle') { fireRifle(); return; }
     if (player.currentWeapon === 'deagle') { fireDeagle(); return; }
+    if (player.currentWeapon === 'scepter') { fireScepter(); return; }
 
     // melee swing whoosh (heavier for the mace / scythe)
     if (W.sfx) { const heavy = player.currentWeapon === 'mace' || player.currentWeapon === 'scythe'; W.sfx[heavy ? 'heavySwing' : 'swing'](); }
@@ -681,7 +703,7 @@
       const e = W.enemies.list.find((x) => x.group === root);
       const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
       const head = Math.abs(hits[0].point.y - headY) < 0.45;          // struck the head
-      let dmg = player.attackDmg;
+      let dmg = player.attackDmg * (player.headMult || 1);
       if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
       if (head) dmg = Math.round(dmg * 2.2);
       if (W.net && W.net.role === 'client') {
@@ -694,7 +716,7 @@
       if (player.isVampire) { player.health = Math.min(player.maxHealth, player.health + dmg * ((W.world.isNight && W.world.isNight()) ? 5 : 1)); }
       player.popDamage(root.position, dmg, head);
       if (W.sfx) { if (head) W.sfx.headshot(); else if (player.currentWeapon === 'mace' && W.sfx.maceHit) W.sfx.maceHit(); else W.sfx.hit(); }
-      if (head) W.hud.toast('🎯 HEADSHOT! ' + dmg);
+      if (head) { W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
     } else if (root.userData.type === 'villager') {
       hitVillager(root, Math.max(10, Math.round(player.attackDmg || 20)));
     } else if (root.userData.type === 'tree') {
@@ -786,7 +808,7 @@
     W.enemies.list.forEach((e) => { if (e.alive) targets.push(e.group); });
     if (W.world.villagerGroups) W.world.villagerGroups().forEach((g) => targets.push(g));   // villagers are targetable too
     const hits = ray.intersectObjects(targets, true);
-    const dmg = 9 * (player.gunDmgMult || 1);
+    const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1);
     let hitPos = null, hitRoot = null;
     if (hits.length) { hitRoot = findRoot(hits[0].object); hitPos = hits[0].point; }
     if (hitRoot && hitRoot.userData.type === 'enemy') { applyShot(hitRoot, dmg); if (player.bulletRefund && Math.random() < player.bulletRefund) player.shells += 1; }
@@ -818,11 +840,11 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 18 * (player.gunDmgMult || 1); if (head) dmg = Math.round(dmg * 2.2);
+        let dmg = 18 * (player.gunDmgMult || 1) * (player.headMult || 1); if (head) dmg = Math.round(dmg * 2.2);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
-        if (head && W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg);
+        if (head) { if (W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
         const _rifleRefund = Math.max(player.bulletRefund || 0, (player.isHunter && (player.classLevel || 1) >= 2) ? 0.5 : 0);   // Hunter Lv2 or Gunslinger talent
         if (_rifleRefund && Math.random() < _rifleRefund) { player.rounds += 1; if (W.hud) W.hud.toast('🎯 Bullet recovered! (' + player.rounds + ')'); }
       } else if (root && root.userData.type === 'villager') { hitVillager(root, 18); }
@@ -837,6 +859,40 @@
     player.scene.add(tracer);
     setTimeout(() => player.scene.remove(tracer), 70);
     W.hud.toast('🎯 ' + player.rounds + ' rounds left');
+  }
+
+  // The Mage's arcane scepter: an infinite magic bolt — 50 dmg, 150 on a headshot.
+  function fireScepter() {
+    if (W.sfx && (W.sfx.blast || W.sfx.pew)) (W.sfx.blast || W.sfx.pew)();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: 0, y: 0 }, player.camera);
+    ray.far = 90;
+    const targets = [];
+    W.enemies.list.forEach((e) => { if (e.alive) targets.push(e.group); });
+    if (W.world.villagerGroups) W.world.villagerGroups().forEach((g) => targets.push(g));
+    const hits = ray.intersectObjects(targets, true);
+    if (hits.length) {
+      const root = findRoot(hits[0].object);
+      if (root && root.userData.type === 'enemy') {
+        const e = W.enemies.list.find((x) => x.group === root);
+        const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
+        const head = Math.abs(hits[0].point.y - headY) < 0.5;
+        const dmg = (head ? 150 : 50) * (player.headMult || 1);
+        if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
+        else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
+        player.popDamage(root.position, dmg, head);
+        if (head) { if (W.hud) W.hud.toast('🔮 ARCANE HEADSHOT! ' + dmg); onHeadshot(); }
+      } else if (root && root.userData.type === 'villager') { hitVillager(root, 50); }
+    }
+    // glowing purple bolt down the aim line
+    const dir = player.camera.getWorldDirection(new THREE.Vector3());
+    const start = player.camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.7);
+    const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 30),
+      new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.75, fog: false }));
+    bolt.position.copy(start.clone().addScaledVector(dir, 15));
+    bolt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
+    player.scene.add(bolt);
+    setTimeout(() => player.scene.remove(bolt), 80);
   }
 
   // The Desert Eagle — a hard-hitting hitscan pistol (150 dmg, 7-round mag).
@@ -857,11 +913,11 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 150 * (player.gunDmgMult || 1); if (head) dmg = Math.round(dmg * 1.5);
+        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1); if (head) dmg = Math.round(dmg * 1.5);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
-        if (head && W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg);
+        if (head) { if (W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
         if (player.bulletRefund && Math.random() < player.bulletRefund) player.deagleRounds += 1;   // Gunslinger refund
       } else if (root && root.userData.type === 'villager') { hitVillager(root, Math.round(150 * (player.gunDmgMult || 1))); }
     }
@@ -901,7 +957,7 @@
   }
   function applyArrow(root, pow, head) {
     const c = pow == null ? 1 : pow;
-    let dmg = Math.round(9 + c * 15) + (player.bowDmgBonus || 0);    // buffed: fuller draw hits much harder (up to 24)
+    let dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1);    // buffed: fuller draw hits much harder
     if (head) dmg = Math.round(dmg * 2.2);                           // headshot!
     // Kawaii heart arrows: stun the foe 2s, pop hearts overhead & drop their defense 5s.
     if (player.isKawaii && W.enemies.kawaiiStun) W.enemies.kawaiiStun(root, 2, 5);
@@ -909,7 +965,7 @@
     else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) { player.creditKill(root.userData.kind); if (player.isKawaii && player.spawnCupid) player.spawnCupid(); } }   // Kawaii bow kill -> a cupid
     player.popDamage(root.position, dmg, head);
     if (W.sfx) { if (head) W.sfx.headshot(); else W.sfx.hit(); }
-    if (head) W.hud.toast('🎯 HEADSHOT! ' + dmg);
+    if (head) { W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
   }
 
   // --- Floating damage numbers (Fortnite-style) -------------------------------
@@ -1038,6 +1094,13 @@
     if (player.popDamage) player.popDamage(root.position, dmg, false);
     if (W.sfx && W.sfx.hit) W.sfx.hit();
     if (killed && W.hud) W.hud.toast('🩸 A villager falls…');
+  }
+
+  // "Go for the Head" talent: every headshot permanently DOUBLES your total damage.
+  function onHeadshot() {
+    if (!player.headDoubles) return;
+    player.headMult = (player.headMult || 1) * 2;
+    if (W.hud && W.hud.toast) W.hud.toast('💥 DAMAGE DOUBLED! ×' + player.headMult);
   }
 
   // --- your personal STARTER BOX: spawns at your feet with your name; press F to open ---

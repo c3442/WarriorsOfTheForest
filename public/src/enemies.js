@@ -357,9 +357,9 @@
 
     // foes grow tankier, faster and hit harder every night
     const stats = {
-      wolf: { hp: 3 + Math.floor(dayNum * 0.7), speed: U.rand(2.6, 3.4) + dayNum * 0.14, dmg: 5 + dayNum },
-      werewolf: { hp: 500, speed: U.rand(3.0, 3.7) + dayNum * 0.16, dmg: 10 + Math.floor(dayNum * 1.5) },
-      zombie: { hp: 5 + Math.floor(dayNum * 1.5), speed: U.rand(1.6, 2.2) + dayNum * 0.09, dmg: 7 + dayNum },
+      wolf: { hp: 5 + Math.floor(dayNum * 1.2), speed: U.rand(2.8, 3.6) + dayNum * 0.16, dmg: 7 + Math.round(dayNum * 1.5) },
+      werewolf: { hp: 600, speed: U.rand(3.2, 3.9) + dayNum * 0.18, dmg: 14 + dayNum * 2 },
+      zombie: { hp: 8 + Math.floor(dayNum * 2.2), speed: U.rand(1.7, 2.3) + dayNum * 0.1, dmg: 10 + Math.round(dayNum * 1.4) },
     }[kind];
     enemies.list.push({ id, group: g, kind, alive: true, hp: stats.hp, speed: stats.speed, dmg: stats.dmg, lastAttack: -99, t: U.rand(0, 10) });
   };
@@ -373,7 +373,7 @@
     g.position.set(x, W.world.heightAt(x, z), z); g.rotation.y = a;
     enemies.scene.add(g);
     const id = _nextId++; g.userData.id = id;
-    const e = { id, group: g, kind: 'bandit', alive: true, hp: 2500, maxHp: 2500, speed: 3.0, dmg: 16, lastAttack: -99, t: 0, isBoss: true, summonCD: 8, shootCD: 3 };
+    const e = { id, group: g, kind: 'bandit', alive: true, hp: 1500, maxHp: 1500, speed: 3.0, dmg: 10, lastAttack: -99, t: 0, isBoss: true, summonCD: 8, shootCD: 3 };
     enemies.list.push(e); enemies.boss = e;
     if (W.world.placeBanditCamp) W.world.placeBanditCamp(x, z);   // a hideout at his spawn
     for (let i = 0; i < 3; i++) enemies.spawnGuard(e);   // starts with a few bodyguards
@@ -619,6 +619,23 @@
     enemies.list.push({ id, group: g, kind: 'outlaw', alive: true, hp: 10, speed: 3.0, dmg: rifle ? 8 : 11, lastAttack: -99, t: U.rand(0, 5), rifle, sword: !rifle, shootCD: U.rand(1.5, 3) });
   };
 
+  // Bandits that guard the wilderness huts — they linger by their hut until you loot it.
+  enemies.spawnHutBandits = function () {
+    const spots = W.world.hutSpots; if (!spots || !enemies.scene) return;
+    for (const h of spots) {
+      const a = U.rand(0, Math.PI * 2), r = U.rand(2.2, 4);
+      const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
+      const g = buildModel('outlaw');
+      const rifle = U.chance(0.4);
+      if (rifle) giveRifle(g); else giveSword(g);
+      g.position.set(x, W.world.heightAt(x, z), z); g.rotation.y = a;
+      enemies.scene.add(g);
+      const id = _nextId++; g.userData.id = id;
+      enemies.list.push({ id, group: g, kind: 'outlaw', alive: true, hp: 12, speed: 3.1, dmg: rifle ? 8 : 11, lastAttack: -99, t: U.rand(0, 5), rifle, sword: !rifle, shootCD: U.rand(1.5, 3), home: { x: h.x, z: h.z } });
+    }
+    enemies._hutBanditsSpawned = true;
+  };
+
   // A raider that storms the home camp (day 8+ nightly raids).
   enemies.spawnRaider = function (dayNum, target) {
     const cp = target || W.world.campPos || { x: 0, z: 0 };
@@ -678,7 +695,7 @@
   enemies.bossShoot = function (e, tgt) {
     const ex = e.group.position.x, ez = e.group.position.z;
     const d = Math.hypot(tgt.pos.x - ex, tgt.pos.z - ez) || 1;
-    if (U.chance(0.34)) tgt.onBite(nAtk(Math.max(6, Math.round(26 - d))));   // close = harder hit
+    if (U.chance(0.2)) tgt.onBite(nAtk(Math.max(6, Math.round(26 - d))));   // bad aim — misses most shots; close = harder hit
     const flash = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.95, fog: false }));
     const nx = (tgt.pos.x - ex) / d, nz = (tgt.pos.z - ez) / d;
@@ -693,8 +710,8 @@
     const ex = e.group.position.x, ey = e.group.position.y + 1.3, ez = e.group.position.z;
     const d = Math.hypot(tgt.pos.x - ex, tgt.pos.z - ez) || 1;
     if (W.sfx && W.sfx.gun && d < 44) W.sfx.gun();          // you can HEAR the rifle crack
-    const hit = U.chance(0.18);                             // TERRIBLE aim — lands only ~1 in 5 shots
-    if (hit) tgt.onBite(100);                               // ...but a hit is brutal: 100 damage
+    const hit = U.chance(0.08);                             // ABYSMAL aim — lands only ~1 in 12 shots
+    if (hit) tgt.onBite(nAtk(40));                          // nerfed: a hit stings (40) but no longer near-lethal
     // aim toward the target, but spray wildly wide on a miss
     let aimx = tgt.pos.x, aimz = tgt.pos.z;
     if (!hit) { aimx += U.rand(-12, 12); aimz += U.rand(-12, 12); }
@@ -1062,6 +1079,49 @@
     return g;
   }
 
+  // A futuristic robot soldier (guards the futuristic town) — metal body, glowing visor, energy rifle.
+  function makeRobot() {
+    const g = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.4, metalness: 0.7, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.5, metalness: 0.6, flatShading: true });
+    const eye = new THREE.MeshStandardMaterial({ color: 0x39f0ff, emissive: 0x22d6ee, emissiveIntensity: 1.4, roughness: 0.3 });
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x33383f, roughness: 0.4, metalness: 0.6, flatShading: true });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.34), metal); torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.06), eye); core.position.set(0, 1.15, 0.19); g.add(core);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.3), dark); head.position.y = 1.62; head.castShadow = true; g.add(head);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.04), eye); visor.position.set(0, 1.64, 0.16); g.add(visor);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.24, 4), metal); ant.position.set(0.1, 1.86, 0); g.add(ant);
+    for (const sx of [-0.14, 0.14]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.74, 0.18), dark); leg.position.set(sx, 0.37, 0); leg.castShadow = true; g.add(leg); }
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), metal); arm.position.set(-0.32, 1.16, 0); g.add(arm);
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.7), gunMat); rifle.position.set(0.3, 1.2, 0.32); g.add(rifle);   // energy rifle +Z
+    g.userData = { type: 'robot' };
+    W.util.solidify(g);
+    return g;
+  }
+
+  // Spawn the modern & futuristic towns' defenders (maxim guns + soldiers/robots).
+  // They join the SAME global gunners/archers arrays, so the existing fire AI runs them.
+  enemies.spawnTownDefenders = function () {
+    if (!enemies.scene || !W.world.towns) return;
+    if (!enemies.gunners) enemies.gunners = [];
+    if (!enemies.archers) enemies.archers = [];
+    for (const tn of W.world.towns) {
+      if (tn.style === 'medieval' || tn._defended) continue;   // the village fields its own archers/gunners
+      tn._defended = true;
+      for (const gs of (tn.gunSpots || [])) {
+        const gy = W.world.heightAt(gs.x, gs.z);
+        const g = makeGunner(); g.position.set(gs.x, gy + 0.5, gs.z); enemies.scene.add(g);   // manning the wall platform
+        enemies.gunners.push({ group: g, x: gs.x, y: gy + 1.4, z: gs.z, hp: 220, maxHp: 220, cd: U.rand(0, 0.3), alive: true });
+      }
+      for (const qs of (tn.guardSpots || [])) {
+        const g = tn.style === 'futuristic' ? makeRobot() : makeGuard();
+        g.position.set(qs.x, W.world.heightAt(qs.x, qs.z), qs.z); enemies.scene.add(g);
+        enemies.archers.push({ group: g, x: qs.x, z: qs.z, cd: U.rand(0, 1.0) });
+      }
+    }
+    enemies._townDefendersSpawned = true;
+  };
+
   // Shared muzzle-flash bullet (guards & gunners): a bright tracer that flies to the foe.
   function guardShoot(x, y, z, target, dmg, speed) {
     const tp = target.group.position;
@@ -1115,6 +1175,7 @@
   function updateArchers(dt) {
     if (!enemies._archersSpawned && W.world.villagePos) enemies.spawnVillageArchers();
     if (!enemies._gunnersSpawned && W.world.villagePos) enemies.spawnVillageGunners();
+    if (!enemies._townDefendersSpawned && W.world.towns && W.world.towns.length) enemies.spawnTownDefenders();   // modern/futuristic town defenders
     const host = !(W.net && W.net.role === 'client');
     // 3 machine-gunners: rip through foes with rapid bursts until overwhelmed.
     for (const gn of enemies.gunners) {
@@ -1171,14 +1232,15 @@
     const center = targets[0] ? targets[0].pos : { x: 0, z: 0 };
     enemies._lastTargets = targets;
     updateArchers(dt);
+    if (!enemies._hutBanditsSpawned && W.world.hutSpots && !W.LEGACY) enemies.spawnHutBandits();   // seat bandits at the wilderness huts once
     enemies.spawnTimer -= dt;
     // every night gets harder: more foes on the field, and they arrive faster
-    const cap = Math.min(8 + dayNum * 5, 80) + (targets.length - 1) * 6;   // busier nights: bigger horde
+    const cap = Math.min(10 + dayNum * 7, 120) + (targets.length - 1) * 8;   // harder: much bigger night horde
     if (isNight && enemies.list.length < cap && enemies.spawnTimer <= 0) {
       enemies.spawn(center, dayNum);
-      const extra = enemies.list.length < cap - 1 && U.chance(0.5);        // often spawn two at once
-      if (extra) enemies.spawn(center, dayNum);
-      enemies.spawnTimer = Math.max(0.15, U.rand(0.4, 1.1) - dayNum * 0.06);
+      if (enemies.list.length < cap - 1 && U.chance(0.7)) enemies.spawn(center, dayNum);   // usually two at once
+      if (enemies.list.length < cap - 2 && U.chance(0.35)) enemies.spawn(center, dayNum);  // sometimes three
+      enemies.spawnTimer = Math.max(0.1, U.rand(0.3, 0.9) - dayNum * 0.06);
     }
     // v0.0 legacy mode: wolves & werewolves only — skip every bandit/bear/boss/raid/outpost spawner
     if (!W.LEGACY) {
@@ -1186,14 +1248,14 @@
     // Each kill counts toward Treeling Coins (5 bandits = 1 coin).
     if (enemies._lastBanditDay !== dayNum && dayNum >= 8) {
       enemies._lastBanditDay = dayNum;
-      const wave = 1 + (dayNum - 7);                             // day 8 -> 2, and +1 every day after
+      const wave = 3 + (dayNum - 7) * 2;                         // harder: bigger daily bandit bands (day 8 -> 5, +2/day)
       for (let i = 0; i < wave; i++) enemies.spawnRaider(dayNum, center);
       if (W.hud && W.hud.banner) W.hud.banner('🗡️ BANDITS INCOMING', wave + ' bandits are coming to fight — every 5 you kill earns a 🪙 Treeling Coin!', '#ff9a4a');
     }
     // from day 8, bandits raid the home camp once per night (bigger waves on later days)
     if (dayNum >= 8 && isNight && enemies._lastRaidDay !== dayNum) {
       enemies._lastRaidDay = dayNum;
-      const wave = 3 + Math.floor((dayNum - 8) / 2);
+      const wave = 5 + Math.floor((dayNum - 8) * 1.2);
       for (let i = 0; i < wave; i++) enemies.spawnRaider(dayNum, W.world.campPos);          // raid the home camp
       if (W.world.villagePos) for (let i = 0; i < wave; i++) enemies.spawnRaider(dayNum, W.world.villagePos); // and the village (archers defend it)
       if (W.hud && W.hud.banner) W.hud.banner('⚔ BANDIT RAID', 'Bandits are storming the camp & village!', '#ff6a4a');
@@ -1331,6 +1393,11 @@
           }
         }
       }
+      if (e.home && Math.hypot(tgt.pos.x - e.home.x, tgt.pos.z - e.home.z) > 22) {   // hut guards linger at their hut until you approach
+        orbiting = true;
+        aimX = e.home.x + Math.cos(e.t * 0.5 + e.id) * 3.0;
+        aimZ = e.home.z + Math.sin(e.t * 0.5 + e.id) * 3.0;
+      }
       // rifle outlaws: dump a 10-round mag (quick shots) then reload for 3.2s
       if (e.rifle && !orbiting) {
         if (e.mag == null) e.mag = 10;
@@ -1363,7 +1430,7 @@
       } else if (!orbiting && e.t - e.lastAttack > 1.0 &&
                  !W.world.wallBetween(g.position.x, g.position.z, tgt.pos.x, tgt.pos.z)) {
         e.lastAttack = e.t;
-        tgt.onBite(nAtk(e.dmg));
+        tgt.onBite(nAtk(e.dmg) * ((e.kind === 'outlaw' || e.kind === 'bandit') ? 0.5 : 1));   // nerf: bandits hit half as hard in melee
         g.position.x -= (dx / d) * 0.3;
         g.position.z -= (dz / d) * 0.3;
       }

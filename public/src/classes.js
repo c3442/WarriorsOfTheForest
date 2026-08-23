@@ -88,6 +88,12 @@
       perks: ['⚔️ 10,000 health', '🏃 5× move speed', '💪 Every kill makes your strikes stronger', '🛡️ Spartans: 150 hp · 50 spear dmg · shield · knockback ✨', '🔺 +1 Spartan per kill — up to 500 strong'],
       spawnHealth: 10000, ares: true, spartans: 500, attackDmg: 120, speedMult: 5,
     },
+    mage: {
+      id: 'mage', stars: 4, name: 'Mage', emoji: '🧙', cost: 1000,
+      blurb: 'An arcane spellcaster — wields a scepter that fires endless magic bolts.',
+      perks: ['🪄 Starts with an Arcane Scepter', '🔮 50 dmg per bolt · 150 on a headshot', '♾️ Infinite magic — never runs out'],
+      scepter: true,
+    },
     lumberjack: {
       id: 'lumberjack', stars: 3, name: 'Lumberjack', emoji: '🪓', cost: 250,
       blurb: 'A burly woodsman whose axe is an absolute monster — it one-shots most foes and fells trees in a single swing.',
@@ -95,7 +101,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['lumberjack', 'vampire', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['lumberjack', 'mage', 'vampire', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -168,6 +174,7 @@
       if (d.katana) { p.hasKatana = true; p.currentWeapon = 'katana'; }  // (legacy) starts with a katana
       if (d.mace) { p.hasMace = true; p.currentWeapon = 'mace'; }        // Juggernaut: starts with a spiked mace
       if (d.scythe) { p.hasScythe = true; p.currentWeapon = 'scythe'; }  // Vampire: soul-reaping scythe
+      if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; }  // Mage: arcane scepter
       p.isVampire = !!d.vampire;
       p.isKawaii = !!d.kawaii;
       p.isCatMaster = !!d.catmaster;   // 🐱 secret: K spawns cats that buff you
@@ -221,8 +228,13 @@
       blurb: 'A deadeye with firearms — every gun hits far harder and you almost never waste a bullet.',
       perks: ['🔫 Guns deal 3× damage', '🎯 99% chance to recover the bullet on a hit'],
     },
+    goforthehead: {
+      id: 'goforthehead', name: 'Go for the Head', emoji: '💥', cost: 2500,
+      blurb: 'Every headshot permanently DOUBLES your total damage — and it stacks with no limit. Aim high.',
+      perks: ['💥 Each headshot doubles your total damage', '♾️ Stacks infinitely (resets each new game)'],
+    },
   };
-  const TORDER = ['gunslinger'];
+  const TORDER = ['gunslinger', 'goforthehead'];
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY) || '[]')); } catch (e) { return new Set(); } }
   function save(s) { LS.setItem(KEY, JSON.stringify([...s])); }
   const talents = (W.talents = {
@@ -241,6 +253,7 @@
     applyToPlayer(p) {
       if (!p) return;
       if (talents.owned('gunslinger')) { p.gunDmgMult = 3; p.bulletRefund = 0.99; }
+      if (talents.owned('goforthehead')) { p.headDoubles = true; p.headMult = 1; }   // each headshot ×2 total damage
     },
   });
 })();

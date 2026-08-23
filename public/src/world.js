@@ -436,8 +436,11 @@
       if (hutSpots.some((h) => U.dist2(p.x, p.z, h.x, h.z) < 90)) continue;   // keep huts spread out
       hutSpots.push(p); hutPlaced++;
       const hut = makeHut();
-      hut.position.set(p.x, world.heightAt(p.x, p.z) - 0.05, p.z); hut.rotation.y = U.rand(0, 6.28);
+      const hry = U.rand(0, 6.28);
+      hut.position.set(p.x, world.heightAt(p.x, p.z) - 0.05, p.z); hut.rotation.y = hry;
       scene.add(hut);
+      (world.hutSpots = world.hutSpots || []).push({ x: p.x, z: p.z });   // remembered so bandits can guard the hut
+      if (world.placeChest) world.placeChest(p.x, p.z, hry);              // one loot chest inside each hut
       // wall colliders ring the hut but leave the doorway (panel 0) open so you can walk in
       const R = hut.userData.R, N = hut.userData.N, ry = hut.rotation.y;
       for (let s = 1; s < N; s++) {
@@ -1140,7 +1143,163 @@
     world.placeCampfire(vx + 3.2, vz + 3.2);
 
     buildVillagers(scene, vx, vz);                 // townsfolk milling about
+    world.towns.push({ x: vx, z: vz, style: 'medieval' });   // the village is the medieval town (its own archers/gunners)
   }
+
+  // =========================================================================
+  //  THREE TOWN TYPES — medieval (the village), modern, and futuristic.
+  //  Modern: concrete walls, two-storey houses, wall-mounted maxim guns, soldiers.
+  //  Futuristic: glowing ENERGY walls that zap you if you touch them, maxim guns,
+  //  robot soldiers, sleek houses. Defenders are spawned by enemies.js from
+  //  world.towns[].gunSpots / .guardSpots.
+  // =========================================================================
+  world.towns = [];
+  world.energyWalls = [];        // {x,z,r} hazard rings for the futuristic town
+  world._energyHurt = 0;         // cooldown so the zap doesn't spam every frame
+
+  function townSpot() {
+    for (let t = 0; t < 90; t++) {
+      const a = U.rand(0, 6.283), r = U.rand(C.WORLD_RADIUS * 0.32, C.WORLD_RADIUS * 0.58);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (world.heightAt(x, z) <= C.WATER_LEVEL + 0.9) continue;
+      if (world.villagePos && U.dist2(x, z, world.villagePos.x, world.villagePos.z) < 240) continue;
+      if (world.towns.some((tn) => U.dist2(x, z, tn.x, tn.z) < 300)) continue;
+      return { x, z };
+    }
+    return { x: C.WORLD_RADIUS * 0.45, z: 0 };
+  }
+  // ring of circular colliders around a rectangular footprint (so solid buildings block you)
+  function boxColliders(cx, cz, hw, hd, ry, r) {
+    const cs = Math.cos(ry), sn = Math.sin(ry), pts = [], STEP = 0.7;
+    const edge = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i <= n; i++) { const t = i / n, lx = x0 + (x1 - x0) * t, lz = z0 + (z1 - z0) * t; pts.push({ x: cx + lx * cs + lz * sn, z: cz - lx * sn + lz * cs, r }); } };
+    edge(-hw, -hd, hw, -hd); edge(hw, -hd, hw, hd); edge(hw, hd, -hw, hd); edge(-hw, hd, -hw, -hd);
+    for (const p of pts) world.colliders.push(p);
+  }
+
+  // --- Modern: a two-storey concrete house (solid block, walk-around) ---
+  function makeModernHouse() {
+    const g = new THREE.Group();
+    const concrete = new THREE.MeshStandardMaterial({ color: U.chance(0.5) ? 0x9aa0a6 : 0x848a91, roughness: 0.95, flatShading: true });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x565b63, roughness: 0.9, flatShading: true });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x8fbfe0, emissive: 0x22303f, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.2 });
+    const Wd = U.rand(5, 6.4), Dp = U.rand(5, 6.4), H = 5.8, hw = Wd / 2, hd = Dp / 2;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, Dp), concrete); body.position.y = H / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.12, 0.22, Dp + 0.12), trim); band.position.y = H * 0.5; g.add(band);   // storey divider
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.3, 0.34, Dp + 0.3), trim); roof.position.y = H + 0.17; roof.castShadow = true; g.add(roof);
+    for (const fy of [H * 0.27, H * 0.72]) { for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, Dp * 0.55), glass); win.position.set(sx, fy, 0); g.add(win); } const wf = new THREE.Mesh(new THREE.BoxGeometry(Wd * 0.55, 0.95, 0.06), glass); wf.position.set(0, fy, -hd - 0.02); g.add(wf); }
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.1), trim); door.position.set(0, 1.1, hd + 0.03); g.add(door);
+    g.userData = { Wd, Dp };
+    W.util.solidify(g);
+    return g;
+  }
+
+  // --- Futuristic: a sleek glowing pod-house ---
+  function makeFuturisticHouse() {
+    const g = new THREE.Group();
+    const shell = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.35, metalness: 0.5, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5, metalness: 0.6, flatShading: true });
+    const neon = new THREE.MeshStandardMaterial({ color: 0x38f0ff, emissive: 0x22d6ee, emissiveIntensity: 1.3, roughness: 0.3 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x101828, emissive: 0x0a2436, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.4 });
+    const Wd = U.rand(5, 6.2), Dp = U.rand(5, 6.2), H = 4.4, hw = Wd / 2, hd = Dp / 2;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(hw * 1.05, hw * 1.15, 0.5, 8), dark); base.position.y = 0.25; base.castShadow = true; g.add(base);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, Dp), shell); body.position.y = H / 2 + 0.3; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(hw * 0.9, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), shell); dome.position.y = H + 0.3; g.add(dome);
+    for (const fy of [1.5, 3.0]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.06, 0.14, Dp + 0.06), neon); strip.position.y = fy; g.add(strip); }   // glowing accent strips
+    for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, Dp * 0.6), glass); win.position.set(sx, 2.1, 0); g.add(win); }
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, 0.1), glass); door.position.set(0, 1.35, hd + 0.03); g.add(door);
+    const light = new THREE.PointLight(0x38f0ff, 0.6, 8); light.position.set(0, 2.4, 0); g.add(light);
+    g.userData = { Wd, Dp };
+    W.util.solidify(g);
+    return g;
+  }
+
+  // build a defensive wall ring; style 'concrete' = solid segments (colliders),
+  // 'energy' = glowing panels that DON'T block but zap you (hazard points).
+  function buildWallRing(scene, cx, cz, R, style, gateAngles) {
+    const seg = 20, gate = gateAngles || [0, Math.PI];
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2;
+      if (gate.some((ga) => Math.abs(((a0 - ga + Math.PI) % (Math.PI * 2)) - Math.PI) < 0.32)) continue;   // leave gateways open
+      const a1 = ((i + 1) / seg) * Math.PI * 2, am = (a0 + a1) / 2;
+      const x0 = cx + Math.cos(a0) * R, z0 = cz + Math.sin(a0) * R, x1 = cx + Math.cos(a1) * R, z1 = cz + Math.sin(a1) * R;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) + 0.4, ry = Math.atan2(x1 - x0, z1 - z0);
+      const y = world.heightAt(mx, mz);
+      if (style === 'concrete') {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, len), new THREE.MeshStandardMaterial({ color: 0x8b9199, roughness: 0.95, flatShading: true }));
+        wall.position.set(mx, y + 1.6, mz); wall.rotation.y = ry; wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, len), new THREE.MeshStandardMaterial({ color: 0x676d75, roughness: 0.9, flatShading: true }));
+        cap.position.set(mx, y + 3.3, mz); cap.rotation.y = ry; scene.add(cap);
+        for (let t = 0; t <= 1; t += 0.25) { world.colliders.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 0.6 }); }
+      } else {   // energy wall — glowing panel between two pylons; a hazard, not a collider
+        const panelMat = new THREE.MeshBasicMaterial({ color: 0x39d6ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, 3.4), panelMat); panel.position.set(mx, y + 1.7, mz); panel.rotation.y = ry + Math.PI / 2; scene.add(panel);
+        const pyl = (x, z) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 3.8, 6), new THREE.MeshStandardMaterial({ color: 0x2a3340, metalness: 0.6, roughness: 0.4, flatShading: true })); p.position.set(x, world.heightAt(x, z) + 1.9, z); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ff6ff })); cap.position.set(x, world.heightAt(x, z) + 3.9, z); scene.add(cap); };
+        pyl(x0, z0); pyl(x1, z1);
+        for (let t = 0; t <= 1; t += 0.2) { world.energyWalls.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 1.1 }); }
+      }
+    }
+  }
+
+  // place a maxim-gun emplacement platform (the gunner itself is spawned by enemies.js)
+  function maximPlatform(scene, x, z, style) {
+    const y = world.heightAt(x, z);
+    const mat = new THREE.MeshStandardMaterial({ color: style === 'energy' ? 0x3a4553 : 0x6a7079, roughness: 0.8, metalness: 0.3, flatShading: true });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.5, 8), mat); pad.position.set(x, y + 0.25, z); pad.castShadow = true; pad.receiveShadow = true; scene.add(pad);
+    world.colliders.push({ x, z, r: 1.2 });
+    return { x, z, y: y + 0.6 };
+  }
+
+  function buildTownHouses(scene, cx, cz, style, n, innerR, outerR) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + U.rand(-0.05, 0.05);
+      const rr = (i % 2 === 0) ? innerR : outerR;
+      const hx = cx + Math.cos(a) * rr, hz = cz + Math.sin(a) * rr;
+      const h = style === 'modern' ? makeModernHouse() : makeFuturisticHouse();
+      const hy = world.heightAt(hx, hz); h.position.set(hx, hy, hz);
+      const ry = Math.atan2(cx - hx, cz - hz); h.rotation.y = ry; scene.add(h);
+      boxColliders(hx, hz, h.userData.Wd / 2, h.userData.Dp / 2, ry, 0.5);
+      world.bedZones = world.bedZones || []; world.bedZones.push({ x: hx, z: hz, r: Math.max(h.userData.Wd, h.userData.Dp) * 0.6 + 0.6 });
+    }
+  }
+
+  function buildModernTown(scene) {
+    const s = townSpot(); const cx = s.x, cz = s.z;
+    buildTownHouses(scene, cx, cz, 'modern', U.randInt(12, 16), 15, 26);
+    buildWallRing(scene, cx, cz, 34, 'concrete', [0, Math.PI]);
+    const gunSpots = [];
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * Math.PI * 2; gunSpots.push(maximPlatform(scene, cx + Math.cos(a) * 33, cz + Math.sin(a) * 33, 'concrete')); }
+    const guardSpots = [];
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; guardSpots.push({ x: cx + Math.cos(a) * 12, z: cz + Math.sin(a) * 12 }); }
+    world.placeCampfire(cx, cz);
+    world.towns.push({ x: cx, z: cz, style: 'modern', gunSpots, guardSpots });
+  }
+
+  function buildFuturisticTown(scene) {
+    const s = townSpot(); const cx = s.x, cz = s.z;
+    buildTownHouses(scene, cx, cz, 'futuristic', U.randInt(12, 16), 15, 26);
+    buildWallRing(scene, cx, cz, 34, 'energy', [0, Math.PI]);
+    const gunSpots = [];
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * Math.PI * 2; gunSpots.push(maximPlatform(scene, cx + Math.cos(a) * 31, cz + Math.sin(a) * 31, 'energy')); }
+    const guardSpots = [];
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; guardSpots.push({ x: cx + Math.cos(a) * 12, z: cz + Math.sin(a) * 12 }); }
+    world.placeCampfire(cx, cz);
+    world.towns.push({ x: cx, z: cz, style: 'futuristic', gunSpots, guardSpots });
+  }
+
+  // energy-wall hazard: standing on/near a futuristic wall zaps you (call each frame)
+  world.tickTownHazards = function (dt, playerPos) {
+    if (!playerPos || !world.energyWalls.length) return;
+    world._energyHurt -= dt;
+    if (world._energyHurt > 0) return;
+    for (const w of world.energyWalls) {
+      if (U.dist2(playerPos.x, playerPos.z, w.x, w.z) < w.r) {
+        world._energyHurt = 0.6;
+        if (W.player && W.player.takeDamage) W.player.takeDamage(14);
+        if (W.hud && W.hud.toast) W.hud.toast('⚡ ZAP! The energy wall burns — keep your distance!');
+        break;
+      }
+    }
+  };
 
   // A simple villager NPC (varied clothes/skin/hair) that wanders the plaza.
   const VILLAGER_TOPS = [0x8a4a4a, 0x4a6a8a, 0x5f8a4a, 0x8a7a4a, 0x7a5a8a, 0xb5853f, 0xb0b0b8, 0x9a5a8a];
@@ -2183,7 +2342,9 @@
     if (!W.LEGACY) {
       buildCamp(scene);
       buildSandbagWall(scene);         // breakable sandbag ring — jump over it, bandits smash through
-      buildVillage(scene);
+      buildVillage(scene);             // town 1: medieval (archers)
+      buildModernTown(scene);          // town 2: concrete walls, 2-storey houses, maxim guns, soldiers
+      buildFuturisticTown(scene);      // town 3: energy walls (zap!), maxim guns, robot soldiers
       buildBanditOutposts(scene);
       buildLakeHotels(scene);          // tiny luxury hotels on the lake shores
       buildChests(scene);              // lootable chests scattered around
@@ -2199,6 +2360,7 @@
 
   // dayT in [0,1): 0 = dawn, 0.25 = noon, 0.5 = dusk, 0.75 = midnight
   world.update = function (dt, dayT, playerPos) {
+    if (world.tickTownHazards) world.tickTownHazards(dt, playerPos);   // futuristic energy walls zap the player
     const ang = dayT * Math.PI * 2;            // sun travels a full circle
     const sunDir = new THREE.Vector3(Math.cos(ang) * 0.5, Math.sin(ang), Math.cos(ang) * 0.85).normalize();
     const elev = sunDir.y;                      // -1..1
