@@ -1176,39 +1176,73 @@
     for (const p of pts) world.colliders.push(p);
   }
 
-  // --- Modern: a two-storey concrete house (solid block, walk-around) ---
+  // wall-column colliders with the front (+Z) doorway left open, for enterable houses
+  function houseWallCols(hw, hd, doorHalf) {
+    const cols = [], STEP = 0.5;
+    for (const sx of [-hw, hw]) for (let z = -hd; z <= hd + 0.001; z += STEP) cols.push({ x: sx, z });
+    for (let x = -hw; x <= hw + 0.001; x += STEP) cols.push({ x, z: -hd });
+    for (let x = -hw; x <= hw + 0.001; x += STEP) { if (Math.abs(x) < doorHalf + 0.15) continue; cols.push({ x, z: hd }); }
+    return cols;
+  }
+
+  // --- Modern: an ENTERABLE two-storey concrete-&-glass house (walk in the front door) ---
   function makeModernHouse() {
     const g = new THREE.Group();
-    const concrete = new THREE.MeshStandardMaterial({ color: U.chance(0.5) ? 0x9aa0a6 : 0x848a91, roughness: 0.95, flatShading: true });
+    const concrete = new THREE.MeshStandardMaterial({ color: U.chance(0.5) ? 0x9aa0a6 : 0x848a91, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
     const trim = new THREE.MeshStandardMaterial({ color: 0x565b63, roughness: 0.9, flatShading: true });
     const glass = new THREE.MeshStandardMaterial({ color: 0x8fbfe0, emissive: 0x22303f, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.2 });
-    const Wd = U.rand(5, 6.4), Dp = U.rand(5, 6.4), H = 5.8, hw = Wd / 2, hd = Dp / 2;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, Dp), concrete); body.position.y = H / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.12, 0.22, Dp + 0.12), trim); band.position.y = H * 0.5; g.add(band);   // storey divider
+    const Wd = U.rand(5.6, 6.8), Dp = U.rand(5.6, 6.8), H = 5.6, hw = Wd / 2, hd = Dp / 2, TH = 0.24, doorHalf = 1.05, DOOR_H = 2.3;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(Wd, 0.12, Dp), new THREE.MeshStandardMaterial({ color: 0x6b6f76, roughness: 1 })); floor.position.y = 0.06; floor.receiveShadow = true; g.add(floor);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, TH), concrete); back.position.set(0, H / 2, -hd); back.castShadow = true; g.add(back);
+    for (const sx of [-hw, hw]) { const w = new THREE.Mesh(new THREE.BoxGeometry(TH, H, Dp), concrete); w.position.set(sx, H / 2, 0); w.castShadow = true; g.add(w); }
+    const flankW = hw - doorHalf;
+    for (const sgn of [-1, 1]) { const fw = new THREE.Mesh(new THREE.BoxGeometry(flankW, H, TH), concrete); fw.position.set(sgn * (doorHalf + hw) / 2, H / 2, hd); fw.castShadow = true; g.add(fw); }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2, H - DOOR_H, TH), concrete); lintel.position.set(0, DOOR_H + (H - DOOR_H) / 2, hd); g.add(lintel);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.12, 0.22, Dp + 0.12), trim); band.position.y = H * 0.52; g.add(band);   // storey divider (exterior 2-storey look)
     const roof = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.3, 0.34, Dp + 0.3), trim); roof.position.y = H + 0.17; roof.castShadow = true; g.add(roof);
-    for (const fy of [H * 0.27, H * 0.72]) { for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, Dp * 0.55), glass); win.position.set(sx, fy, 0); g.add(win); } const wf = new THREE.Mesh(new THREE.BoxGeometry(Wd * 0.55, 0.95, 0.06), glass); wf.position.set(0, fy, -hd - 0.02); g.add(wf); }
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.1), trim); door.position.set(0, 1.1, hd + 0.03); g.add(door);
-    g.userData = { Wd, Dp };
+    for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, Dp * 0.5), glass); win.position.set(sx, H * 0.76, 0); g.add(win); }
+    const bwin = new THREE.Mesh(new THREE.BoxGeometry(Wd * 0.5, 0.9, 0.06), glass); bwin.position.set(0, H * 0.76, -hd - 0.02); g.add(bwin);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 1.9), new THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 1 })); bed.position.set(-hw + 0.85, 0.28, -hd + 1.2); g.add(bed);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff0b0, emissive: 0xffcf6a, emissiveIntensity: 0.8 })); lamp.position.set(hw - 0.7, H - 0.6, 0); g.add(lamp);
+    // nicer exterior — entrance canopy, ground-floor front windows, rooftop parapet + vent
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.7, 0.14, 1.0), trim); canopy.position.set(0, DOOR_H + 0.15, hd + 0.5); canopy.castShadow = true; g.add(canopy);
+    for (const sgn of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, DOOR_H, 0.1), trim); post.position.set(sgn * (doorHalf + 0.2), DOOR_H / 2, hd + 0.95); g.add(post); }
+    for (const sgn of [-1, 1]) { const gw = new THREE.Mesh(new THREE.BoxGeometry(flankW * 0.7, 1.0, 0.05), glass); gw.position.set(sgn * (doorHalf + hw) / 2, 1.3, hd + 0.03); g.add(gw); }
+    for (const seg of [[Wd + 0.3, 0.1, 0, -(hd + 0.1)], [Wd + 0.3, 0.1, 0, hd + 0.1], [0.1, Dp + 0.3, -(hw + 0.1), 0], [0.1, Dp + 0.3, hw + 0.1, 0]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(seg[0], 0.42, seg[1]), trim); r.position.set(seg[2], H + 0.5, seg[3]); g.add(r); }
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.9), trim); vent.position.set(hw - 1.1, H + 0.55, -hd + 1.1); vent.castShadow = true; g.add(vent);
+    g.userData = { Wd, Dp, wallCols: houseWallCols(hw, hd, doorHalf), wallR: 0.35 };
     W.util.solidify(g);
     return g;
   }
 
-  // --- Futuristic: a sleek glowing pod-house ---
+  // --- Futuristic: an ENTERABLE sleek glowing pod-house (walk in the front door) ---
   function makeFuturisticHouse() {
     const g = new THREE.Group();
-    const shell = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.35, metalness: 0.5, flatShading: true });
+    const shell = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.35, metalness: 0.5, flatShading: true, side: THREE.DoubleSide });
     const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5, metalness: 0.6, flatShading: true });
     const neon = new THREE.MeshStandardMaterial({ color: 0x38f0ff, emissive: 0x22d6ee, emissiveIntensity: 1.3, roughness: 0.3 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x101828, emissive: 0x0a2436, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.4 });
-    const Wd = U.rand(5, 6.2), Dp = U.rand(5, 6.2), H = 4.4, hw = Wd / 2, hd = Dp / 2;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(hw * 1.05, hw * 1.15, 0.5, 8), dark); base.position.y = 0.25; base.castShadow = true; g.add(base);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, Dp), shell); body.position.y = H / 2 + 0.3; body.castShadow = true; body.receiveShadow = true; g.add(body);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(hw * 0.9, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), shell); dome.position.y = H + 0.3; g.add(dome);
-    for (const fy of [1.5, 3.0]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.06, 0.14, Dp + 0.06), neon); strip.position.y = fy; g.add(strip); }   // glowing accent strips
-    for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, Dp * 0.6), glass); win.position.set(sx, 2.1, 0); g.add(win); }
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, 0.1), glass); door.position.set(0, 1.35, hd + 0.03); g.add(door);
-    const light = new THREE.PointLight(0x38f0ff, 0.6, 8); light.position.set(0, 2.4, 0); g.add(light);
-    g.userData = { Wd, Dp };
+    const Wd = U.rand(5.4, 6.4), Dp = U.rand(5.4, 6.4), H = 4.8, hw = Wd / 2, hd = Dp / 2, TH = 0.22, doorHalf = 1.0, DOOR_H = 2.2;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(hw * 1.16, hw * 1.24, 0.5, 8), dark); base.position.y = 0.25; base.castShadow = true; g.add(base);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(Wd, 0.14, Dp), dark); floor.position.y = 0.5; floor.receiveShadow = true; g.add(floor);
+    const yb = 0.5;   // interior floor sits on the base
+    const back = new THREE.Mesh(new THREE.BoxGeometry(Wd, H, TH), shell); back.position.set(0, yb + H / 2, -hd); back.castShadow = true; g.add(back);
+    for (const sx of [-hw, hw]) { const w = new THREE.Mesh(new THREE.BoxGeometry(TH, H, Dp), shell); w.position.set(sx, yb + H / 2, 0); w.castShadow = true; g.add(w); }
+    const flankW = hw - doorHalf;
+    for (const sgn of [-1, 1]) { const fw = new THREE.Mesh(new THREE.BoxGeometry(flankW, H, TH), shell); fw.position.set(sgn * (doorHalf + hw) / 2, yb + H / 2, hd); fw.castShadow = true; g.add(fw); }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2, H - DOOR_H, TH), shell); lintel.position.set(0, yb + DOOR_H + (H - DOOR_H) / 2, hd); g.add(lintel);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(hw * 0.92, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), shell); dome.position.y = yb + H; g.add(dome);
+    for (const fy of [yb + 1.4, yb + H - 0.4]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.06, 0.12, Dp + 0.06), neon); strip.position.y = fy; g.add(strip); }   // glowing accent strips
+    for (const sx of [-hw - 0.02, hw + 0.02]) { const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, Dp * 0.55), glass); win.position.set(sx, yb + 2.3, 0); g.add(win); }
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 1.9), new THREE.MeshStandardMaterial({ color: 0x1b2a3a, emissive: 0x0d2233, emissiveIntensity: 0.5, roughness: 0.6 })); bed.position.set(-hw + 0.85, yb + 0.28, -hd + 1.2); g.add(bed);
+    const light = new THREE.PointLight(0x38f0ff, 0.7, 9); light.position.set(0, yb + 2.4, 0); g.add(light);
+    // nicer exterior — glowing landing ring, antenna mast, angled solar panel, neon door frame
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(hw * 1.2, 0.08, 6, 24), neon); ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; g.add(ring);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.6, 5), dark); mast.position.set(hw * 0.5, yb + H + hw * 0.6, 0); g.add(mast);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), neon); tip.position.set(hw * 0.5, yb + H + hw * 0.6 + 0.9, 0); g.add(tip);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(Wd * 0.7, 0.08, Dp * 0.5), new THREE.MeshStandardMaterial({ color: 0x14324a, emissive: 0x0a2a44, emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.5, flatShading: true })); panel.position.set(0, yb + H + 0.5, -hd * 0.4); panel.rotation.x = -0.5; g.add(panel);
+    for (const sx of [-doorHalf, doorHalf]) { const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.08, DOOR_H, 0.1), neon); jamb.position.set(sx, yb + DOOR_H / 2, hd + 0.02); g.add(jamb); }
+    g.userData = { Wd, Dp, wallCols: houseWallCols(hw, hd, doorHalf), wallR: 0.35 };
     W.util.solidify(g);
     return g;
   }
@@ -1225,10 +1259,13 @@
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) + 0.4, ry = Math.atan2(x1 - x0, z1 - z0);
       const y = world.heightAt(mx, mz);
       if (style === 'concrete') {
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x8a9099, roughness: 0.4, metalness: 0.75, flatShading: true });
         const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, len), new THREE.MeshStandardMaterial({ color: 0x8b9199, roughness: 0.95, flatShading: true }));
         wall.position.set(mx, y + 1.6, mz); wall.rotation.y = ry; wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, len), new THREE.MeshStandardMaterial({ color: 0x676d75, roughness: 0.9, flatShading: true }));
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, len), steelMat);   // riveted steel cap
         cap.position.set(mx, y + 3.3, mz); cap.rotation.y = ry; scene.add(cap);
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.35, len), steelMat); beam.position.set(mx, y + 0.4, mz); beam.rotation.y = ry; scene.add(beam);   // steel base beam
+        const post0 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.9, 0.5), steelMat); post0.position.set(x0, world.heightAt(x0, z0) + 1.95, z0); post0.castShadow = true; scene.add(post0);   // steel pillar
         for (let t = 0; t <= 1; t += 0.25) { world.colliders.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 0.6 }); }
       } else {   // energy wall — glowing panel between two pylons; a hazard, not a collider
         const panelMat = new THREE.MeshBasicMaterial({ color: 0x39d6ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -1240,13 +1277,14 @@
     }
   }
 
-  // place a maxim-gun emplacement platform (the gunner itself is spawned by enemies.js)
+  // place a maxim-gun emplacement ON TOP OF THE WALL (the gunner itself is spawned by enemies.js)
   function maximPlatform(scene, x, z, style) {
-    const y = world.heightAt(x, z);
-    const mat = new THREE.MeshStandardMaterial({ color: style === 'energy' ? 0x3a4553 : 0x6a7079, roughness: 0.8, metalness: 0.3, flatShading: true });
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.5, 8), mat); pad.position.set(x, y + 0.25, z); pad.castShadow = true; pad.receiveShadow = true; scene.add(pad);
-    world.colliders.push({ x, z, r: 1.2 });
-    return { x, z, y: y + 0.6 };
+    const gy = world.heightAt(x, z);
+    const topY = gy + 3.45;   // just above the wall cap (wall top ≈ 3.3)
+    const mat = new THREE.MeshStandardMaterial({ color: style === 'energy' ? 0x3a4553 : 0x6a7079, roughness: 0.7, metalness: 0.45, flatShading: true });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 2.0), mat); pad.position.set(x, topY, z); pad.castShadow = true; pad.receiveShadow = true; scene.add(pad);
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.12, 6, 14), mat); rail.rotation.x = Math.PI / 2; rail.position.set(x, topY + 0.38, z); scene.add(rail);   // emplacement rail
+    return { x, z, y: topY + 0.15 };   // the gun stands on the platform on top of the wall
   }
 
   function buildTownHouses(scene, cx, cz, style, n, innerR, outerR) {
@@ -1256,8 +1294,9 @@
       const hx = cx + Math.cos(a) * rr, hz = cz + Math.sin(a) * rr;
       const h = style === 'modern' ? makeModernHouse() : makeFuturisticHouse();
       const hy = world.heightAt(hx, hz); h.position.set(hx, hy, hz);
-      const ry = Math.atan2(cx - hx, cz - hz); h.rotation.y = ry; scene.add(h);
-      boxColliders(hx, hz, h.userData.Wd / 2, h.userData.Dp / 2, ry, 0.5);
+      const ry = Math.atan2(cx - hx, cz - hz); h.rotation.y = ry; scene.add(h);   // door (+Z) faces the plaza
+      const cs = Math.cos(ry), sn = Math.sin(ry);
+      for (const lp of h.userData.wallCols) { world.colliders.push({ x: hx + lp.x * cs + lp.z * sn, z: hz - lp.x * sn + lp.z * cs, r: h.userData.wallR, ref: h }); }   // walls block you; doorway left open
       world.bedZones = world.bedZones || []; world.bedZones.push({ x: hx, z: hz, r: Math.max(h.userData.Wd, h.userData.Dp) * 0.6 + 0.6 });
     }
   }
@@ -1267,7 +1306,12 @@
     buildTownHouses(scene, cx, cz, 'modern', U.randInt(12, 16), 15, 26);
     buildWallRing(scene, cx, cz, 34, 'concrete', [0, Math.PI]);
     const gunSpots = [];
-    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * Math.PI * 2; gunSpots.push(maximPlatform(scene, cx + Math.cos(a) * 33, cz + Math.sin(a) * 33, 'concrete')); }
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
+      const spot = maximPlatform(scene, cx + Math.cos(a) * 34, cz + Math.sin(a) * 34, 'concrete');   // ON the wall
+      spot.facing = Math.atan2(Math.cos(a), Math.sin(a)); spot.arc = Math.PI / 4; spot.manned = true;   // a soldier mans it; 90° arc — can't shoot behind the wall
+      gunSpots.push(spot);
+    }
     const guardSpots = [];
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; guardSpots.push({ x: cx + Math.cos(a) * 12, z: cz + Math.sin(a) * 12 }); }
     world.placeCampfire(cx, cz);
@@ -1279,11 +1323,36 @@
     buildTownHouses(scene, cx, cz, 'futuristic', U.randInt(12, 16), 15, 26);
     buildWallRing(scene, cx, cz, 34, 'energy', [0, Math.PI]);
     const gunSpots = [];
-    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * Math.PI * 2; gunSpots.push(maximPlatform(scene, cx + Math.cos(a) * 31, cz + Math.sin(a) * 31, 'energy')); }
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
+      const spot = maximPlatform(scene, cx + Math.cos(a) * 34, cz + Math.sin(a) * 34, 'energy');   // ON the wall
+      spot.facing = 0; spot.arc = Math.PI; spot.manned = false;   // UNMANNED auto-turret; 360° — turns any way, shoots behind too
+      gunSpots.push(spot);
+    }
     const guardSpots = [];
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; guardSpots.push({ x: cx + Math.cos(a) * 12, z: cz + Math.sin(a) * 12 }); }
     world.placeCampfire(cx, cz);
     world.towns.push({ x: cx, z: cz, style: 'futuristic', gunSpots, guardSpots });
+  }
+
+  // extra MEDIEVAL villages (beyond the main one) — cosy houses + a campfire + archer guards, no maxim guns
+  function buildMedievalTown(scene) {
+    const s = townSpot(); const cx = s.x, cz = s.z;
+    const n = U.randInt(10, 14);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + U.rand(-0.05, 0.05);
+      const rr = (i % 2 === 0) ? 14 : 24;
+      const hx = cx + Math.cos(a) * rr, hz = cz + Math.sin(a) * rr;
+      const h = makeHouse(); const hy = world.heightAt(hx, hz); h.position.set(hx, hy, hz);
+      const ry = Math.atan2(cx - hx, cz - hz); h.rotation.y = ry; scene.add(h);
+      const cs = Math.cos(ry), sn = Math.sin(ry);
+      for (const lp of h.userData.wallCols) world.colliders.push({ x: hx + lp.x * cs + lp.z * sn, z: hz - lp.x * sn + lp.z * cs, r: h.userData.wallR, ref: h });
+      world.bedZones = world.bedZones || []; world.bedZones.push({ x: hx, z: hz, r: Math.max(h.userData.Wd, h.userData.Dp) * 0.6 + 0.6 });
+    }
+    world.placeCampfire(cx, cz);
+    const guardSpots = [];
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; guardSpots.push({ x: cx + Math.cos(a) * 10, z: cz + Math.sin(a) * 10 }); }
+    world.towns.push({ x: cx, z: cz, style: 'medieval', gunSpots: [], guardSpots });
   }
 
   // energy-wall hazard: standing on/near a futuristic wall zaps you (call each frame)
@@ -1435,6 +1504,8 @@
     for (const lp of shack.userData.wallCols) {
       world.colliders.push({ x: hx + lp.x * scs + lp.z * ssn, z: hz - lp.x * ssn + lp.z * scs, r: shack.userData.wallR, ref: shack });
     }
+    // a hidden loot stash in this bandit shack: 50 treeling coins, split into 5 pickups
+    if (W.coins) { for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; W.coins.place(hx + Math.cos(a) * 0.9, hz + Math.sin(a) * 0.9, 10); } }
 
     // their campfire (decorative, flickers — not a haven)
     const fire = makeOutpostFire();
@@ -1455,26 +1526,20 @@
   }
 
   function buildBanditOutposts(scene) {
-    // every village has a bandit outpost lurking just outside it
-    if (world.villagePos) {
-      const vp = world.villagePos;
-      for (let t = 0; t < 40; t++) {
-        const a = U.rand(0, Math.PI * 2), r = U.rand(75, 110);
-        const x = vp.x + Math.cos(a) * r, z = vp.z + Math.sin(a) * r;
-        if (world.heightAt(x, z) <= C.WATER_LEVEL + 0.8) continue;
-        buildOutpost(scene, x, z);
-        break;
-      }
-    }
+    // The small village-side outposts are GONE. The scattered ones out in the wilds
+    // are now full-blown BANDIT TOWNS (walled, garrisoned, no respawn) — bandittown.js
+    // reads these sites and builds them. We only pick where they go here.
+    world.banditTownSites = [];
     let tries = 0;
-    while (world.outposts.length < 5 && tries < 160) {           // a few more, spread across the big map
+    while (world.banditTownSites.length < 2 && tries < 200) {     // a couple of towns, well spread out
       tries++;
-      const a = U.rand(0, Math.PI * 2), r = U.rand(C.WORLD_RADIUS * 0.2, C.WORLD_RADIUS * 0.82);
+      const a = U.rand(0, Math.PI * 2), r = U.rand(C.WORLD_RADIUS * 0.3, C.WORLD_RADIUS * 0.82);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (world.heightAt(x, z) <= C.WATER_LEVEL + 0.8) continue;
-      if (world.villagePos && U.dist2(x, z, world.villagePos.x, world.villagePos.z) < 120) continue;
-      if (world.outposts.some((o) => U.dist2(x, z, o.x, o.z) < 280)) continue;   // keep them far apart
-      buildOutpost(scene, x, z);
+      if (world.heightAt(x, z) <= C.WATER_LEVEL + 1.2) continue;
+      if (world.villagePos && U.dist2(x, z, world.villagePos.x, world.villagePos.z) < 200) continue;   // not next to the village
+      if (U.dist2(x, z, 0, 0) < 200) continue;                                                          // not on top of the home camp
+      if (world.banditTownSites.some((o) => U.dist2(x, z, o.x, o.z) < 320)) continue;                   // keep towns far apart
+      world.banditTownSites.push({ x, z });
     }
   }
 
@@ -2342,9 +2407,10 @@
     if (!W.LEGACY) {
       buildCamp(scene);
       buildSandbagWall(scene);         // breakable sandbag ring — jump over it, bandits smash through
-      buildVillage(scene);             // town 1: medieval (archers)
-      buildModernTown(scene);          // town 2: concrete walls, 2-storey houses, maxim guns, soldiers
-      buildFuturisticTown(scene);      // town 3: energy walls (zap!), maxim guns, robot soldiers
+      buildVillage(scene);             // the main medieval village (archers, villagePos)
+      buildMedievalTown(scene); buildMedievalTown(scene);   // more medieval villages
+      buildModernTown(scene); buildModernTown(scene);       // concrete+steel walls, 2-storey houses, wall maxim guns, soldiers
+      buildFuturisticTown(scene); buildFuturisticTown(scene);   // energy walls (zap!), auto-turrets, robot soldiers
       buildBanditOutposts(scene);
       buildLakeHotels(scene);          // tiny luxury hotels on the lake shores
       buildChests(scene);              // lootable chests scattered around

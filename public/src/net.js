@@ -28,9 +28,82 @@
     return s;
   }
 
+  // Per-class avatar skins: base humanoid recoloured + a signature hat/accessory.
+  const CLASS_SKINS = {
+    scout:      { shirt: 0x4e9c3a, pants: 0x2f5a2c, hat: 'cap' },
+    king:       { shirt: 0x9a2b2b, pants: 0x3a2a5a, hat: 'crown' },
+    hunter:     { shirt: 0x7a5a2a, pants: 0x46362a, hat: 'brim' },
+    ranger:     { shirt: 0x3f7a3a, pants: 0x2f5a2c, hat: 'hood' },
+    juggernaut: { shirt: 0x6b7078, pants: 0x3a3f47, hat: 'helm' },
+    ninja:      { shirt: 0x1a1a22, pants: 0x0f0f14, hat: 'mask' },
+    vampire:    { shirt: 0x201524, pants: 0x120a16, hat: 'none', cape: 0x7a1030, skinCol: 0xdcd0e0 },
+    engineer:   { shirt: 0xd08a2a, pants: 0x3a3528, hat: 'hardhat' },
+    president:  { shirt: 0x1c1f26, pants: 0x1c1f26, hat: 'none', tie: 0x9a2b2b },
+    ares:       { shirt: 0x8a5a2e, pants: 0x6a3a1e, hat: 'plume' },
+    lumberjack: { shirt: 0xb03030, pants: 0x3a3528, hat: 'beanie' },
+    catmaster:  { shirt: 0x8a5cc2, pants: 0x5a3d78, hat: 'catears' },
+    kawaii:     { shirt: 0xef5aa0, pants: 0x9a5cc2, hat: 'none', bow: true },
+  };
+  function buildClassAvatar(g, cls) {
+    const s = CLASS_SKINS[cls];
+    const shirt = new THREE.MeshStandardMaterial({ color: s.shirt, roughness: 0.9, flatShading: true });
+    const lower = new THREE.MeshStandardMaterial({ color: s.pants, roughness: 0.95, flatShading: true });
+    const skinMat = new THREE.MeshStandardMaterial({ color: s.skinCol || 0xf0c19a, roughness: 0.8 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x33241a, roughness: 1, flatShading: true });
+    const boot = new THREE.MeshStandardMaterial({ color: 0x2a2016, roughness: 1, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd4a83a, roughness: 0.4, metalness: 0.6, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x14141a, roughness: 0.6 });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.32), shirt); torso.position.y = 1.08; torso.castShadow = true; g.add(torso);
+    if (s.tie) { const strip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.33), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.9 })); strip.position.set(0, 1.08, 0.01); g.add(strip); const t = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.34), new THREE.MeshStandardMaterial({ color: s.tie, roughness: 1 })); t.position.set(0, 1.02, 0); g.add(t); }
+    if (s.cape) { const cape = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.92, 0.05), new THREE.MeshStandardMaterial({ color: s.cape, roughness: 1, flatShading: true })); cape.position.set(0, 0.95, -0.21); g.add(cape); }
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), skinMat); head.position.y = 1.64; head.castShadow = true; g.add(head);
+    const covered = ['mask', 'helm', 'hardhat', 'hood'].indexOf(s.hat) >= 0;
+    if (!covered) { const hair = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.16, 0.41), hairMat); hair.position.y = 1.81; g.add(hair); }
+    if (s.hat !== 'mask') for (const ex of [-0.08, 0.08]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.03), dark); eye.position.set(ex, 1.64, 0.19); g.add(eye); }
+    for (const sx of [-0.13, 0.13]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.58, 0.19), lower); leg.position.set(sx, 0.34, 0); leg.castShadow = true; g.add(leg); const bt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.27), boot); bt.position.set(sx, 0.08, 0.03); g.add(bt); }
+    for (const sx of [-0.34, 0.34]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.16), shirt); arm.position.set(sx, 1.12, 0); arm.castShadow = true; g.add(arm); const hand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.16), skinMat); hand.position.set(sx, 0.82, 0); g.add(hand); }
+    const H = s.hat;
+    if (H === 'crown') { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 8), gold); band.position.y = 1.9; g.add(band); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const spk = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 4), gold); spk.position.set(Math.cos(a) * 0.18, 2.0, Math.sin(a) * 0.18); g.add(spk); } }
+    else if (H === 'cap') { const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1, flatShading: true })); cap.position.y = 1.87; g.add(cap); const brim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.2), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1 })); brim.position.set(0, 1.83, 0.28); g.add(brim); }
+    else if (H === 'brim') { const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 1, flatShading: true })); hat.position.y = 1.9; g.add(hat); const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 10), new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 1 })); brim.position.y = 1.82; g.add(brim); }
+    else if (H === 'hood') { const hood = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1, flatShading: true })); hood.position.set(0, 1.68, -0.05); g.add(hood); const peak = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.22, 4), new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1 })); peak.position.set(0, 1.94, -0.1); g.add(peak); }
+    else if (H === 'helm') { const helm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.32, 0.4), new THREE.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.5, roughness: 0.5, flatShading: true })); helm.position.y = 1.73; g.add(helm); const slit = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.02), dark); slit.position.set(0, 1.7, 0.2); g.add(slit); }
+    else if (H === 'mask') { const mask = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshStandardMaterial({ color: 0x14141a, roughness: 0.8, flatShading: true })); mask.position.y = 1.64; g.add(mask); for (const ex of [-0.08, 0.08]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.02), new THREE.MeshStandardMaterial({ color: 0xff4a4a, emissive: 0xff2020, emissiveIntensity: 0.6 })); eye.position.set(ex, 1.66, 0.2); g.add(eye); } }
+    else if (H === 'hardhat') { const hh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: 0xffcf3a, roughness: 0.7, flatShading: true })); hh.position.y = 1.82; g.add(hh); const brim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.5), new THREE.MeshStandardMaterial({ color: 0xffcf3a, roughness: 0.7 })); brim.position.y = 1.8; g.add(brim); }
+    else if (H === 'plume') { const helm = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.4), new THREE.MeshStandardMaterial({ color: 0xb08a3a, metalness: 0.5, roughness: 0.5, flatShading: true })); helm.position.y = 1.74; g.add(helm); const plume = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.5), new THREE.MeshStandardMaterial({ color: 0x9a2b2b, roughness: 1, flatShading: true })); plume.position.set(0, 2.0, -0.02); g.add(plume); }
+    else if (H === 'beanie') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.42), new THREE.MeshStandardMaterial({ color: 0xb03030, roughness: 1, flatShading: true })); b.position.y = 1.86; g.add(b); }
+    else if (H === 'catears') { for (const sx of [-0.13, 0.13]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 4), new THREE.MeshStandardMaterial({ color: s.shirt, roughness: 1, flatShading: true })); ear.position.set(sx, 1.94, 0); g.add(ear); } }
+    if (s.bow) { const bow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.05), new THREE.MeshStandardMaterial({ color: 0xff3aa0, roughness: 0.8, flatShading: true })); bow.position.set(0, 1.86, 0.16); g.add(bow); }
+    g.userData.skin = cls;
+    return g;
+  }
+
   function buildAvatar(skin) {
-    const girl = skin === 'girl';
     const g = new THREE.Group();
+    if (CLASS_SKINS[skin]) return buildClassAvatar(g, skin);
+    if (skin === 'mage') {                        // Mage class: a robed wizard
+      const robe = new THREE.MeshStandardMaterial({ color: 0x4a2c78, roughness: 1, flatShading: true });
+      const trim = new THREE.MeshStandardMaterial({ color: 0xffd24a, roughness: 0.5, metalness: 0.4, flatShading: true });
+      const skinM = new THREE.MeshStandardMaterial({ color: 0xf0c19a, roughness: 0.8 });
+      const hatM = new THREE.MeshStandardMaterial({ color: 0x3a2060, roughness: 1, flatShading: true });
+      const beardM = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 1, flatShading: true });
+      const gemM = new THREE.MeshStandardMaterial({ color: 0x9a5cff, emissive: 0x7a2cff, emissiveIntensity: 1.4, roughness: 0.3 });
+      const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 1, flatShading: true });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 1.5, 8), robe); body.position.y = 0.75; body.castShadow = true; g.add(body);
+      const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 8), trim); sash.position.y = 0.72; g.add(sash);
+      for (const sx of [-0.34, 0.34]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.16), robe); arm.position.set(sx, 1.05, 0); arm.castShadow = true; g.add(arm); }
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), skinM); head.position.y = 1.6; head.castShadow = true; g.add(head);
+      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.1), beardM); beard.position.set(0, 1.42, 0.16); g.add(beard);
+      for (const ex of [-0.08, 0.08]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.03), new THREE.MeshStandardMaterial({ color: 0x1b1b24 })); eye.position.set(ex, 1.62, 0.18); g.add(eye); }
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.08, 10), hatM); brim.position.y = 1.82; g.add(brim);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 10), hatM); hat.position.y = 2.2; g.add(hat);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), gemM); star.position.set(0, 2.06, 0.24); g.add(star);
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 6), wood); staff.position.set(0.42, 0.78, 0.05); g.add(staff);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), gemM); orb.position.set(0.42, 1.5, 0.05); g.add(orb);
+      g.userData.skin = 'mage';
+      return g;
+    }
+    const girl = skin === 'girl';
     const cloth = new THREE.MeshStandardMaterial({ color: girl ? 0xef5aa0 : 0x3f78d8, roughness: 0.85, flatShading: true });
     const lower = new THREE.MeshStandardMaterial({ color: girl ? 0x6a3a8a : 0x2f3d63, roughness: 0.95, flatShading: true });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0c19a, roughness: 0.8 });

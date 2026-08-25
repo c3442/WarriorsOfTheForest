@@ -173,6 +173,7 @@
     W.player.init(camera, renderer.domElement, scene);
     W.enemies.init(scene);
     W.critters.init(scene);
+    if (W.coins) W.coins.init(scene);
     W.net.attach(scene);
   }
 
@@ -246,6 +247,7 @@
         W.enemies.update(dt, night, day, targets);
       }
       W.critters.update(dt, W.player.pos, night);
+      if (W.coins) W.coins.update(dt, W.player.pos);
 
       if (role) {
         W.net.tick(dt, { x: W.player.pos.x, y: W.player.pos.y, z: W.player.pos.z, yaw: W.player.yaw }, timeOfDay, day);

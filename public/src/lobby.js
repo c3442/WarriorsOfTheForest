@@ -943,7 +943,7 @@
         scene: scene,
         getPose: () => ({ x: pos.x, y: pos.y - EYE, z: pos.z, yaw: yaw }),   // feet position
         getName: () => { const ni = document.getElementById('nameInput'); return ((ni && ni.value.trim()) || (W.net && W.net.myName) || 'Player').slice(0, 12); },
-        getSkin: () => (W.player && W.player.skin) || 'boy',
+        getSkin: () => { const c = W.classes && W.classes.selected(); return (c && c !== 'villager') ? c : ((W.player && W.player.skin) || 'boy'); },
       });
       if (W.net.hub) W.net.hub.onGo = onHubGo;   // receive party-start signals from the box host
     } catch (e) {}

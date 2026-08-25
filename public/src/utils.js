@@ -3,10 +3,10 @@
   const W = (window.WOTF = window.WOTF || {});
 
   W.CONFIG = {
-    WORLD_RADIUS: 1500,    // playable area radius — a vast 1500x1500 world
-    TREE_COUNT: 2900,   // perf: fewer trees = fewer draw calls (still a dense forest)
-    ROCK_COUNT: 320,
-    BUSH_COUNT: 620,
+    WORLD_RADIUS: 2200,    // playable area radius — an even bigger world
+    TREE_COUNT: 3600,   // more trees to keep the bigger map from feeling sparse
+    ROCK_COUNT: 420,
+    BUSH_COUNT: 780,
     EYE_HEIGHT: 1.7,
     DAY_LENGTH: 260,       // full cycle: shorter days — ~3 min day + ~1.2 min night
     PLAYER_RADIUS: 0.45,

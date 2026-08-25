@@ -36,8 +36,8 @@
     },
     ranger: {
       id: 'ranger', stars: 3, name: 'Ranger', emoji: '🎯', cost: 250,
-      blurb: 'A crack shot with a bottomless Desert Eagle and iron constitution.',
-      perks: ['Desert Eagle with ∞ rounds (9,999,999)', '+100 max health (200 total)', 'Spawns locked & loaded'],
+      blurb: 'A crack shot with a bottomless revolver and iron constitution.',
+      perks: ['Revolver with ∞ rounds (9,999,999)', '+100 max health (200 total)', 'Spawns locked & loaded'],
       spawnHealth: 200, deagle: 9999999,
     },
     juggernaut: {
@@ -165,6 +165,7 @@
       if (d && d.catmaster && !isVivian(W.net && W.net.myName)) d = DEFS.villager;   // 🥚 never leak the secret to a non-Vivian
       if (!d || !p) return null;
       p.playerClass = d.id;
+      if (d.id !== 'villager') p.skin = d.id;   // every class wears its own skin (villager keeps the boy/girl pick)
       p.speedMult = d.speedMult || 1;
       p.sightMult = d.sightMult || 1;
       p.maxHealth = d.spawnHealth || 100;
@@ -174,7 +175,7 @@
       if (d.katana) { p.hasKatana = true; p.currentWeapon = 'katana'; }  // (legacy) starts with a katana
       if (d.mace) { p.hasMace = true; p.currentWeapon = 'mace'; }        // Juggernaut: starts with a spiked mace
       if (d.scythe) { p.hasScythe = true; p.currentWeapon = 'scythe'; }  // Vampire: soul-reaping scythe
-      if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; }  // Mage: arcane scepter
+      if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; p.skin = 'mage'; }  // Mage: arcane scepter + wizard skin
       p.isVampire = !!d.vampire;
       p.isKawaii = !!d.kawaii;
       p.isCatMaster = !!d.catmaster;   // 🐱 secret: K spawns cats that buff you

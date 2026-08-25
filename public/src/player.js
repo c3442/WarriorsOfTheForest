@@ -84,6 +84,11 @@
       if (e.code === 'KeyE') player.eat();
       if (e.code === 'KeyF') player.interactF();
       if (e.code === 'KeyV' && OWNER) player.teleportVillage();   // owner-only: warp to the village
+      if (e.code === 'KeyO' && OWNER && player.active && W.coins) {   // owner-only: drop a treeling coin just ahead
+        const d = player.camera.getWorldDirection(new THREE.Vector3()); d.y = 0; if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
+        W.coins.place(player.pos.x + d.x * 2.5, player.pos.z + d.z * 2.5, 1);
+        if (W.hud) W.hud.toast('🪙 Dropped a coin (owner)');
+      }
       if (e.code === 'KeyG') player.grab();
       if (e.code === 'KeyH') player.dropBerry();
       if (e.code === 'KeyB') player.useBandaid();
@@ -400,18 +405,21 @@
     player.fists = g;
   }
 
-  // A Desert Eagle — a heavy chrome pistol (your starter-box sidearm).
+  // A six-shooter revolver — a western wheel-gun (your starter-box sidearm).
   function buildDeagle(camera) {
     const g = new THREE.Group();
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xbfc4cc, roughness: 0.25, metalness: 0.85 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x3a3e46, roughness: 0.4, metalness: 0.7, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.5, metalness: 0.5 });
-    const gripM = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.9 });
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.5), chrome); slide.position.set(0, 0.02, -0.16); g.add(slide);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.16, 10), chrome); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.02, -0.44); g.add(barrel);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.24, 0.12), gripM); grip.position.set(0, -0.16, 0.08); grip.rotation.x = 0.28; g.add(grip);
-    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12), dark); guard.position.set(0, -0.05, -0.04); g.add(guard);
-    const trig = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), dark); trig.position.set(0, -0.06, -0.03); g.add(trig);
-    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.03), dark); sight.position.set(0, 0.09, -0.35); g.add(sight);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4326, roughness: 0.85, flatShading: true });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.24), steel); frame.position.set(0, 0.0, -0.06); g.add(frame);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), steel); cyl.rotation.x = Math.PI / 2; cyl.position.set(0, 0.0, -0.08); g.add(cyl);   // rotating chamber
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.34), steel); barrel.position.set(0, 0.03, -0.32); g.add(barrel);
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 8), dark); bore.rotation.x = Math.PI / 2; bore.position.set(0, 0.03, -0.32); g.add(bore);
+    const front = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.03, 0.02), dark); front.position.set(0, 0.07, -0.48); g.add(front);   // front sight
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.11), wood); grip.position.set(0, -0.17, 0.06); grip.rotation.x = 0.4; g.add(grip);   // wooden grip
+    const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), dark); hammer.position.set(0, 0.07, 0.06); hammer.rotation.x = -0.3; g.add(hammer);
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.013, 6, 12), dark); guard.position.set(0, -0.06, -0.02); g.add(guard);
+    const trig = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.02), dark); trig.position.set(0, -0.06, -0.02); g.add(trig);
     g.position.set(0.3, -0.36, -0.55);
     g.rotation.set(-0.03, 0, 0);
     g.scale.setScalar(1.0);
@@ -547,11 +555,11 @@
     if (player.hasShotgun) order.push('shotgun');
     if (player.hasRifle) order.push('rifle');
     if (player.hasDeagle) order.push('deagle');
-    if (order.length === 1) { W.hud.toast('Open your starter box (F) for the Deagle & axe'); return; }
+    if (order.length === 1) { W.hud.toast('Open your starter box (F) for the Revolver & axe'); return; }
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Desert Eagle' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Revolver' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -561,7 +569,7 @@
   const SACK = { key: 'sack', ic: '🎒', name: 'Sack' };
   const WEAPONS = [
     { key: 'axe', ic: '🪓', name: 'Axe' },
-    { key: 'deagle', ic: '🔫', name: 'Desert Eagle' },
+    { key: 'deagle', ic: '🔫', name: 'Revolver' },
     { key: 'bow', ic: '🏹', name: 'Bow' },
     { key: 'shotgun', ic: '🔫', name: 'Shotgun' },
     { key: 'rifle', ic: '🎯', name: 'Rifle' },
@@ -1155,7 +1163,7 @@
     player.cookedMeat += 5;                                   // 5 ready-to-eat cooked meat (eat with E)
     equipWeapon('deagle');
     if (W.sfx) (W.sfx.openbox || W.sfx.select)();
-    if (W.hud) { W.hud.banner('📦 STARTER KIT', 'Desert Eagle · Axe · 5 Cooked Meat', '#ffd873'); W.hud.toast('🔫 Deagle (7)  ·  🪓 Axe  ·  🍖 x5 cooked meat'); }
+    if (W.hud) { W.hud.banner('📦 STARTER KIT', 'Revolver · Axe · 5 Cooked Meat', '#ffd873'); W.hud.toast('🔫 Revolver (7)  ·  🪓 Axe  ·  🍖 x5 cooked meat'); }
     if (boxPromptEl) boxPromptEl.style.display = 'none';
     player.scene.remove(b.group);
   }

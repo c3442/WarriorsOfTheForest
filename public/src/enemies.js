@@ -691,6 +691,94 @@
     enemies.list.push({ id, group: g, kind: 'outlaw', alive: true, hp: 12, speed: 3.1, dmg: rifle ? 9 : 12, lastAttack: -99, t: U.rand(0, 5), outpost: oi, rifle, sword: !rifle, shootCD: U.rand(1.5, 3) });
   };
 
+  // ===== BANDIT TOWN: revolver bandits + a Maxim-gun boss (see bandittown.js) ===
+  // A holstered/drawn revolver at the hip — the town bandits' sidearm.
+  function giveRevolver(g) {
+    if (!g || g.userData.hasRevolver) return;
+    const s = new THREE.Group();
+    const blue = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.6, roughness: 0.4 });
+    const woodM = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 1 });
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.34), blue); barrel.position.z = 0.16; s.add(barrel);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 8), blue); cyl.rotation.x = Math.PI / 2; cyl.position.z = 0.0; s.add(cyl);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.08), woodM); grip.position.set(0, -0.1, -0.06); grip.rotation.x = 0.3; s.add(grip);
+    s.position.set(0.34, 1.02, 0.16); s.rotation.set(-0.2, 0, 0);
+    g.add(s); g.userData.hasRevolver = true;
+  }
+  // A tripod-mounted Maxim machine gun (water-cooled jacket, boxy receiver) — the boss's weapon.
+  function makeMaximGun() {
+    const g = new THREE.Group();
+    const black = new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: 0.55, roughness: 0.5, flatShading: true });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x33373d, metalness: 0.6, roughness: 0.4, flatShading: true });
+    const woodM = new THREE.MeshStandardMaterial({ color: 0x4a2f18, roughness: 1, flatShading: true });
+    // tripod: three splayed legs on block feet
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), black); leg.position.set(Math.cos(a) * 0.5, 0.55, Math.sin(a) * 0.5); leg.rotation.z = Math.cos(a) * 0.32; leg.rotation.x = -Math.sin(a) * 0.32; g.add(leg); const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.22), steel); foot.position.set(Math.cos(a) * 0.72, 0.06, Math.sin(a) * 0.72); g.add(foot); }
+    const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 10), steel); pivot.position.y = 1.15; g.add(pivot);
+    // receiver + water-cooled barrel jacket pointing +Z
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.6), black); receiver.position.set(0, 1.4, -0.1); g.add(receiver);
+    const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.15, 10), black); jacket.rotation.x = Math.PI / 2; jacket.position.set(0, 1.42, 0.75); g.add(jacket);
+    for (const zz of [0.35, 0.75, 1.15]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.07, 10), steel); band.rotation.x = Math.PI / 2; band.position.set(0, 1.42, zz); g.add(band); }
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), steel); muzzle.position.set(0, 1.42, 1.4); g.add(muzzle);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.09), woodM); grip.position.set(0.28, 1.28, -0.32); g.add(grip);
+    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.03), steel); sight.position.set(0, 1.72, 0.1); g.add(sight);
+    g.userData.muzzle = muzzle;
+    return g;
+  }
+  enemies._makeMaximGun = makeMaximGun;
+
+  // A lighter pistol crack for the town's revolver bandits (short range, modest damage).
+  enemies.revolverShoot = function (e, tgt) {
+    const ex = e.group.position.x, ey = e.group.position.y + 1.15, ez = e.group.position.z;
+    const d = Math.hypot(tgt.pos.x - ex, tgt.pos.z - ez) || 1;
+    if (W.sfx && W.sfx.gun && d < 30) W.sfx.gun();
+    if (U.chance(0.14)) tgt.onBite(nAtk(12));               // revolver: ~1 in 7 lands, 12 dmg
+    let aimx = tgt.pos.x, aimz = tgt.pos.z; aimx += U.rand(-6, 6); aimz += U.rand(-6, 6);
+    const ax = aimx - ex, az = aimz - ez, ad = Math.hypot(ax, az) || 1, nx = ax / ad, nz = az / ad;
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9, fog: false }));
+    flash.position.set(ex + nx * 0.7, ey, ez + nz * 0.7); enemies.scene.add(flash);
+    enemies._buffFx.push({ mesh: flash, fx: 'boom', t: 0, dur: 0.12 });
+  };
+
+  // One revolver-toting town bandit at (x,z). Tagged so bandittown.js tracks & the town never respawns.
+  enemies.spawnTownBandit = function (x, z, opts) {
+    opts = opts || {};
+    const g = buildModel('outlaw');
+    giveRevolver(g);
+    g.position.set(x, W.world.heightAt(x, z), z); g.rotation.y = U.rand(0, 6.28);
+    enemies.scene.add(g);
+    const id = _nextId++; g.userData.id = id;
+    const e = { id, group: g, kind: 'outlaw', alive: true, hp: opts.hp || 34, maxHp: opts.hp || 34, speed: opts.speed || 2.9, dmg: 10,
+      lastAttack: -99, t: U.rand(0, 5), revolver: true, shootCD: U.rand(0.8, 2.2), town: true, noRespawn: true };
+    enemies.list.push(e);
+    return e;
+  };
+
+  // The Maxim-gun boss: a tanky gunner who mows the player down with rapid fire.
+  enemies.spawnMaximGunner = function (x, z) {
+    const g = buildModel('outlaw');
+    const gun = makeMaximGun(); gun.scale.set(0.85, 0.85, 0.85); gun.position.set(0, -0.2, 0.5); g.add(gun);   // stands behind the emplacement
+    g.position.set(x, W.world.heightAt(x, z), z); g.rotation.y = 0;
+    enemies.scene.add(g);
+    const id = _nextId++; g.userData.id = id;
+    const e = { id, group: g, kind: 'outlaw', alive: true, hp: 900, maxHp: 900, speed: 0.7, dmg: 20,
+      lastAttack: -99, t: 0, rifle: true, mag: 40, shootCD: U.rand(0.5, 1), town: true, noRespawn: true, maximBoss: true };
+    enemies.list.push(e);
+    return e;
+  };
+
+  // A static wall-turret gunner on the town wall — a bandit behind a Maxim gun.
+  // Placed at an explicit height (stays put); bandittown.js handles its aim & fire.
+  enemies.spawnTownTurret = function (x, y, z) {
+    const g = buildModel('outlaw');
+    const gun = makeMaximGun(); gun.scale.set(0.8, 0.8, 0.8); gun.position.set(0, -0.2, 0.5); g.add(gun);
+    g.position.set(x, y, z);
+    enemies.scene.add(g);
+    const id = _nextId++; g.userData.id = id;
+    const e = { id, group: g, kind: 'outlaw', alive: true, hp: 220, maxHp: 220, speed: 0, dmg: 0,
+      lastAttack: -99, t: 0, town: true, noRespawn: true, townTurret: true, gy: y };
+    enemies.list.push(e);
+    return e;
+  };
+
   // The boss fires its sawed-off shotgun — also a lousy shot, hits maybe 1 in 3.
   enemies.bossShoot = function (e, tgt) {
     const ex = e.group.position.x, ez = e.group.position.z;
@@ -1099,6 +1187,22 @@
     return g;
   }
 
+  // An UNMANNED automated turret (the futuristic town) — no gunner, twin barrels, red sensor.
+  function makeAutoTurret() {
+    const g = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({ color: 0x51606e, roughness: 0.4, metalness: 0.7, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x22282f, roughness: 0.5, metalness: 0.6, flatShading: true });
+    const eye = new THREE.MeshStandardMaterial({ color: 0xff4a4a, emissive: 0xff2a2a, emissiveIntensity: 1.5, roughness: 0.3 });
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.4, metalness: 0.7, flatShading: true });
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 1.1, 8), dark); pedestal.position.y = 0.55; pedestal.castShadow = true; g.add(pedestal);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), metal); head.position.y = 1.25; head.castShadow = true; g.add(head);
+    const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), eye); sensor.position.set(0, 1.3, 0.34); g.add(sensor);
+    for (const sx of [-0.16, 0.16]) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), gunMat); bar.rotation.x = Math.PI / 2; bar.position.set(sx, 1.25, 0.7); g.add(bar); }   // twin barrels point +Z
+    g.userData = { type: 'turret' };
+    W.util.solidify(g);
+    return g;
+  }
+
   // Spawn the modern & futuristic towns' defenders (maxim guns + soldiers/robots).
   // They join the SAME global gunners/archers arrays, so the existing fire AI runs them.
   enemies.spawnTownDefenders = function () {
@@ -1106,12 +1210,17 @@
     if (!enemies.gunners) enemies.gunners = [];
     if (!enemies.archers) enemies.archers = [];
     for (const tn of W.world.towns) {
-      if (tn.style === 'medieval' || tn._defended) continue;   // the village fields its own archers/gunners
+      if (tn._defended) continue;
+      const hasSpots = (tn.gunSpots && tn.gunSpots.length) || (tn.guardSpots && tn.guardSpots.length);
+      if (!hasSpots) continue;   // the main village has no spots — it uses its own villagePos archer spawns
       tn._defended = true;
       for (const gs of (tn.gunSpots || [])) {
-        const gy = W.world.heightAt(gs.x, gs.z);
-        const g = makeGunner(); g.position.set(gs.x, gy + 0.5, gs.z); enemies.scene.add(g);   // manning the wall platform
-        enemies.gunners.push({ group: g, x: gs.x, y: gy + 1.4, z: gs.z, hp: 220, maxHp: 220, cd: U.rand(0, 0.3), alive: true });
+        const standY = gs.y != null ? gs.y : W.world.heightAt(gs.x, gs.z) + 0.5;   // on top of the wall
+        const auto = gs.manned === false;                    // futuristic = unmanned auto-turret; modern = a manned MG
+        const g = auto ? makeAutoTurret() : makeGunner();
+        g.position.set(gs.x, standY, gs.z); if (gs.facing != null && !auto) g.rotation.y = gs.facing; enemies.scene.add(g);
+        enemies.gunners.push({ group: g, x: gs.x, y: standY + 0.9, z: gs.z, hp: auto ? 320 : 220, maxHp: auto ? 320 : 220, cd: U.rand(0, 0.3), alive: true,
+          facing: gs.facing != null ? gs.facing : 0, arc: gs.arc != null ? gs.arc : Math.PI, swivel: auto });   // arc limits modern (90°); futuristic 360° + swivels
       }
       for (const qs of (tn.guardSpots || [])) {
         const g = tn.style === 'futuristic' ? makeRobot() : makeGuard();
@@ -1174,19 +1283,22 @@
 
   function updateArchers(dt) {
     if (!enemies._archersSpawned && W.world.villagePos) enemies.spawnVillageArchers();
-    if (!enemies._gunnersSpawned && W.world.villagePos) enemies.spawnVillageGunners();
+    // medieval village = ARCHERS ONLY (no machine-gunners); maxim guns belong to the modern/futuristic towns
     if (!enemies._townDefendersSpawned && W.world.towns && W.world.towns.length) enemies.spawnTownDefenders();   // modern/futuristic town defenders
     const host = !(W.net && W.net.role === 'client');
     // 3 machine-gunners: rip through foes with rapid bursts until overwhelmed.
     for (const gn of enemies.gunners) {
       if (!gn.alive) continue;
       gn.cd -= dt;
+      const arc = gn.arc != null ? gn.arc : Math.PI;        // modern MG = ±45° (no shooting behind); futuristic auto-turret = 360°
+      const limited = arc < Math.PI - 0.01;
       let gbest = null, gbd = 62 * 62, swarm = 0;
       for (const e of enemies.list) {
         if (!e.alive) continue;
         const dx = e.group.position.x - gn.x, dz = e.group.position.z - gn.z, d = dx * dx + dz * dz;
-        if (d < gbd) { gbd = d; gbest = e; }
         if (d < 6 * 6) swarm += (e.dmg || 6);              // foes swarming the nest chip its HP
+        if (limited) { let da = Math.abs(Math.atan2(dx, dz) - gn.facing); da = Math.min(da, Math.PI * 2 - da); if (da > arc) continue; }   // outside the firing arc
+        if (d < gbd) { gbd = d; gbest = e; }
       }
       if (gbest) {
         gn.group.rotation.y = Math.atan2(gbest.group.position.x - gn.x, gbest.group.position.z - gn.z);
@@ -1344,6 +1456,7 @@
       if (!e.alive) continue;
       if (e.buffBoss) { enemies.updateBuffington(e, dt, targets); continue; }   // Sir Buffington runs his own brain
       if (e.isSeal) continue;                                                    // ritual seals just sit there waiting to be shot
+      if (e.townTurret) continue;                                                // wall gunners are static — bandittown.js aims & fires them
       e.t += dt;
       const g = e.group;
       if ((e._defT || 0) > 0) e._defT -= dt;                 // love-struck: defense stays down
@@ -1398,16 +1511,25 @@
         aimX = e.home.x + Math.cos(e.t * 0.5 + e.id) * 3.0;
         aimZ = e.home.z + Math.sin(e.t * 0.5 + e.id) * 3.0;
       }
-      // rifle outlaws: dump a 10-round mag (quick shots) then reload for 3.2s
-      if (e.rifle && !orbiting) {
-        if (e.mag == null) e.mag = 10;
+      // town bandits' revolvers: single, short-range pistol cracks
+      if (e.revolver && !orbiting) {
         e.shootCD -= dt;
-        if (e.shootCD <= 0 && bestD > reach && bestD < 42 &&
+        if (e.shootCD <= 0 && bestD > reach && bestD < 26 &&
+            !W.world.wallBetween(g.position.x, g.position.z, tgt.pos.x, tgt.pos.z)) {
+          enemies.revolverShoot(e, tgt);
+          e.shootCD = U.rand(0.9, 1.8);
+        }
+      } else if (e.rifle && !orbiting) {
+        // rifle outlaws: dump a mag of quick shots then reload (the Maxim boss rips 40-round belts)
+        if (e.mag == null) e.mag = e.maximBoss ? 40 : 10;
+        e.shootCD -= dt;
+        const maxRange = e.maximBoss ? 55 : 42;
+        if (e.shootCD <= 0 && bestD > reach && bestD < maxRange &&
             !W.world.wallBetween(g.position.x, g.position.z, tgt.pos.x, tgt.pos.z)) {
           enemies.rifleShoot(e, tgt);
           e.mag -= 1;
-          if (e.mag <= 0) { e.mag = 10; e.shootCD = 3.2; }     // empty mag -> 3.2s reload
-          else e.shootCD = U.rand(0.4, 0.7);                    // rattle through the mag
+          if (e.mag <= 0) { e.mag = e.maximBoss ? 40 : 10; e.shootCD = e.maximBoss ? 2.5 : 3.2; }   // empty belt -> reload
+          else e.shootCD = e.maximBoss ? U.rand(0.09, 0.16) : U.rand(0.4, 0.7);                      // rattle through it
         }
       }
 
