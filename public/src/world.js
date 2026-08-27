@@ -1249,6 +1249,7 @@
 
   // build a defensive wall ring; style 'concrete' = solid segments (colliders),
   // 'energy' = glowing panels that DON'T block but zap you (hazard points).
+  const TOWN_WALL_H = 5.5;   // town perimeter walls — tall enough to really shut foes out
   function buildWallRing(scene, cx, cz, R, style, gateAngles) {
     const seg = 20, gate = gateAngles || [0, Math.PI];
     for (let i = 0; i < seg; i++) {
@@ -1260,17 +1261,17 @@
       const y = world.heightAt(mx, mz);
       if (style === 'concrete') {
         const steelMat = new THREE.MeshStandardMaterial({ color: 0x8a9099, roughness: 0.4, metalness: 0.75, flatShading: true });
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, len), new THREE.MeshStandardMaterial({ color: 0x8b9199, roughness: 0.95, flatShading: true }));
-        wall.position.set(mx, y + 1.6, mz); wall.rotation.y = ry; wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6, TOWN_WALL_H, len), new THREE.MeshStandardMaterial({ color: 0x8b9199, roughness: 0.95, flatShading: true }));
+        wall.position.set(mx, y + TOWN_WALL_H / 2, mz); wall.rotation.y = ry; wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, len), steelMat);   // riveted steel cap
-        cap.position.set(mx, y + 3.3, mz); cap.rotation.y = ry; scene.add(cap);
+        cap.position.set(mx, y + TOWN_WALL_H + 0.15, mz); cap.rotation.y = ry; scene.add(cap);
         const beam = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.35, len), steelMat); beam.position.set(mx, y + 0.4, mz); beam.rotation.y = ry; scene.add(beam);   // steel base beam
-        const post0 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.9, 0.5), steelMat); post0.position.set(x0, world.heightAt(x0, z0) + 1.95, z0); post0.castShadow = true; scene.add(post0);   // steel pillar
+        const post0 = new THREE.Mesh(new THREE.BoxGeometry(0.5, TOWN_WALL_H + 0.7, 0.5), steelMat); post0.position.set(x0, world.heightAt(x0, z0) + (TOWN_WALL_H + 0.7) / 2, z0); post0.castShadow = true; scene.add(post0);   // steel pillar
         for (let t = 0; t <= 1; t += 0.25) { world.colliders.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 0.6 }); }
       } else {   // energy wall — glowing panel between two pylons; a hazard, not a collider
         const panelMat = new THREE.MeshBasicMaterial({ color: 0x39d6ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, 3.4), panelMat); panel.position.set(mx, y + 1.7, mz); panel.rotation.y = ry + Math.PI / 2; scene.add(panel);
-        const pyl = (x, z) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 3.8, 6), new THREE.MeshStandardMaterial({ color: 0x2a3340, metalness: 0.6, roughness: 0.4, flatShading: true })); p.position.set(x, world.heightAt(x, z) + 1.9, z); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ff6ff })); cap.position.set(x, world.heightAt(x, z) + 3.9, z); scene.add(cap); };
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, TOWN_WALL_H), panelMat); panel.position.set(mx, y + TOWN_WALL_H / 2, mz); panel.rotation.y = ry + Math.PI / 2; scene.add(panel);
+        const pyl = (x, z) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, TOWN_WALL_H + 0.4, 6), new THREE.MeshStandardMaterial({ color: 0x2a3340, metalness: 0.6, roughness: 0.4, flatShading: true })); p.position.set(x, world.heightAt(x, z) + (TOWN_WALL_H + 0.4) / 2, z); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ff6ff })); cap.position.set(x, world.heightAt(x, z) + TOWN_WALL_H + 0.4, z); scene.add(cap); };
         pyl(x0, z0); pyl(x1, z1);
         for (let t = 0; t <= 1; t += 0.2) { world.energyWalls.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, r: 1.1 }); }
       }
@@ -1280,7 +1281,7 @@
   // place a maxim-gun emplacement ON TOP OF THE WALL (the gunner itself is spawned by enemies.js)
   function maximPlatform(scene, x, z, style) {
     const gy = world.heightAt(x, z);
-    const topY = gy + 3.45;   // just above the wall cap (wall top ≈ 3.3)
+    const topY = gy + TOWN_WALL_H + 0.3;   // just above the (taller) wall cap
     const mat = new THREE.MeshStandardMaterial({ color: style === 'energy' ? 0x3a4553 : 0x6a7079, roughness: 0.7, metalness: 0.45, flatShading: true });
     const pad = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 2.0), mat); pad.position.set(x, topY, z); pad.castShadow = true; pad.receiveShadow = true; scene.add(pad);
     const rail = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.12, 6, 14), mat); rail.rotation.x = Math.PI / 2; rail.position.set(x, topY + 0.38, z); scene.add(rail);   // emplacement rail
@@ -1364,6 +1365,7 @@
       if (U.dist2(playerPos.x, playerPos.z, w.x, w.z) < w.r) {
         world._energyHurt = 0.6;
         if (W.player && W.player.takeDamage) W.player.takeDamage(14);
+        if (W.sfx && W.sfx.zap) W.sfx.zap();
         if (W.hud && W.hud.toast) W.hud.toast('⚡ ZAP! The energy wall burns — keep your distance!');
         break;
       }

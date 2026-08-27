@@ -35,7 +35,7 @@
     banditKills: 0, treelingCoins: 0,                 // 5 bandit kills -> 1 Treeling Coin
     attackDmg: 2, attackRange: 4.0, armor: 1.0,        // upgraded by crafting
     axeLevel: 0,
-    craftOpen: false, hasArmor: false, hasSword: false, hasKatana: false, hasMace: false, hasShield: false, currentWeapon: 'fists',
+    craftOpen: false, hasArmor: false, hasSword: false, hasKatana: false, hasMace: false, hasBlade: false, hasShield: false, currentWeapon: 'fists',
     yaw: 0, pitch: 0,
     vy: 0, grounded: true,
     lastHurt: -99, lastAttack: -99,
@@ -62,6 +62,7 @@
     buildAxe(camera);
     buildSword(camera);
     buildKatana(camera);
+    buildHolyBlade(camera);
     buildMace(camera);
     buildScythe(camera);
     buildScepter(camera);
@@ -91,7 +92,7 @@
       }
       if (e.code === 'KeyG') player.grab();
       if (e.code === 'KeyH') player.dropBerry();
-      if (e.code === 'KeyB') player.useBandaid();
+      if (e.code === 'KeyB') { if (player.canFly) player.toggleFly(); else player.useBandaid(); }
       if (e.code === 'KeyZ') player.zipTent();
       if (e.code === 'KeyK') {
         if (player.isCatMaster) { player.spawnCat(); }   // 🐱 Cat Master: K conjures a cat
@@ -244,6 +245,31 @@
     camera.add(g);
     player.katana = g;
   }
+  // The Paladin's Holy Blade — a broad radiant longsword with a glowing golden edge & winged guard.
+  function buildHolyBlade(camera) {
+    const g = new THREE.Group();
+    const holy = new THREE.MeshStandardMaterial({ color: 0xfdf6d0, emissive: 0xffe27a, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.6 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd8ab3a, roughness: 0.4, metalness: 0.65 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.85 });
+    const gem = new THREE.MeshStandardMaterial({ color: 0x6fd0ff, emissive: 0x3aa6ff, emissiveIntensity: 1.1, roughness: 0.3 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.25, 0.03), holy); blade.position.y = 0.95; g.add(blade);
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.1, 0.035), gold); fuller.position.y = 0.95; g.add(fuller);   // golden fuller down the blade
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 4), holy); tip.position.y = 1.68; g.add(tip);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.07), gold); guard.position.y = 0.3; g.add(guard);   // winged crossguard
+    for (const sx of [-0.21, 0.21]) { const wing = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), gold); wing.rotation.z = sx < 0 ? 1.35 : -1.35; wing.position.set(sx, 0.3, 0); g.add(wing); }
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.28, 8), leather); handle.position.y = 0.13; g.add(handle);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), gold); pommel.position.y = -0.02; g.add(pommel);
+    const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), gem); stone.position.set(0, 0.3, 0.055); g.add(stone);   // holy gem in the guard
+    const glow = new THREE.PointLight(0xffe27a, 0.5, 2.2); glow.position.y = 0.95; g.add(glow);
+    g.position.set(0.34, -0.5, -0.7);
+    g.rotation.set(-0.2, -0.4, 0.12);
+    g.scale.setScalar(0.6);
+    g.visible = false;
+    g.userData.rest = g.rotation.clone();
+    g.userData.home = g.position.clone();
+    camera.add(g);
+    player.blade = g;
+  }
   // A heavy spiked mace — a wooden haft topped by a studded iron ball (the Juggernaut's weapon).
   function buildMace(camera) {
     const g = new THREE.Group();
@@ -327,9 +353,9 @@
     const barrels = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.7), metal); barrels.position.set(0, 0, -0.35); g.add(barrels);
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.32), wood); stock.position.set(0, -0.03, 0.12); g.add(stock);
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.1), wood); grip.position.set(0, -0.13, 0.02); grip.rotation.x = -0.4; g.add(grip);
-    g.position.set(0.32, -0.4, -0.6);
+    g.position.set(0.28, -0.3, -0.52);   // raised & closer so it's easy to see
     g.rotation.set(-0.05, 0, 0);
-    g.scale.setScalar(0.95);
+    g.scale.setScalar(1.05);
     g.visible = false;
     g.userData.rest = g.rotation.clone();
     g.userData.home = g.position.clone();
@@ -342,45 +368,54 @@
   // full walnut fore-end, blued receiver, iron sights, exposed hammer, a lever loop
   // and a crescent buttplate. All wood & blued steel — no magazine, no plastic.
   function buildRifle(camera) {
-    // Roblox "Dead Rails"-style bolt-action carbine: blocky, wood + blued steel,
-    // long barrel, and a bolt handle jutting out the right side.
+    // A WWI-era military bolt-action (Mauser/Springfield): a long full-length walnut
+    // stock covering most of the barrel, exposed blued muzzle with a front sight,
+    // barrel bands, a ladder rear sight, and a round bolt-handle knob out the right.
     const g = new THREE.Group();
-    const steel = new THREE.MeshStandardMaterial({ color: 0x2b2f35, roughness: 0.45, metalness: 0.7, flatShading: true });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.82, flatShading: true });    // western walnut
-    const woodDk = new THREE.MeshStandardMaterial({ color: 0x5f3818, roughness: 0.82, flatShading: true });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x30353d, roughness: 0.4, metalness: 0.72, flatShading: true });   // blued steel
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4525, roughness: 0.85, flatShading: true });    // weathered walnut
+    const woodDk = new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 0.85, flatShading: true });
     const mk = (w, h, d, m, x, y, z, rx) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; g.add(o); return o; };
     const cylZ = (r, len, m, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
 
-    // long blued barrel + muzzle
-    cylZ(0.02, 0.98, steel, 0, 0.055, -0.5);
-    mk(0.045, 0.045, 0.05, steel, 0, 0.055, -0.98);          // muzzle block
-    // wooden fore-end under the barrel + a barrel band
-    mk(0.075, 0.085, 0.62, wood, 0, -0.005, -0.42);
-    mk(0.03, 0.02, 0.03, steel, 0, 0.03, -0.66);
-    // iron sights
-    mk(0.012, 0.03, 0.012, steel, 0, 0.095, -0.9);           // front blade
-    mk(0.032, 0.026, 0.03, steel, 0, 0.088, -0.12);          // rear sight
+    // blued barrel running the full length (mostly hidden by wood, exposed at the muzzle)
+    cylZ(0.019, 1.04, steel, 0, 0.05, -0.52);
+    // muzzle cap + hooded front sight
+    mk(0.05, 0.05, 0.08, steel, 0, 0.05, -1.0);              // muzzle / nose cap
+    mk(0.024, 0.06, 0.06, steel, 0, 0.09, -0.9);             // front-sight base
+    mk(0.008, 0.032, 0.014, steel, 0, 0.135, -0.9);          // front-sight blade
+    // long lower fore-stock: walnut running almost to the muzzle
+    mk(0.082, 0.11, 0.9, wood, 0, 0.004, -0.46);            // fore-end (covers the barrel underside)
+    // upper handguard: a wood strip over the mid barrel
+    mk(0.055, 0.05, 0.52, woodDk, 0, 0.088, -0.44);
+    // two steel barrel bands
+    mk(0.098, 0.13, 0.05, steel, 0, 0.03, -0.36);
+    mk(0.098, 0.13, 0.05, steel, 0, 0.03, -0.74);
+    // blued receiver + charger bridge
+    mk(0.1, 0.13, 0.34, steel, 0, 0.02, 0.03);
+    mk(0.088, 0.06, 0.15, steel, 0, 0.09, -0.02);            // receiver ring / bridge
+    // ladder rear sight, hinged up just ahead of the receiver
+    const rear = mk(0.06, 0.02, 0.15, steel, 0, 0.11, -0.13); rear.rotation.x = -0.5;
+    // bolt handle angling out the right side, capped by a round knob
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.17, 8), steel);
+    bolt.rotation.z = Math.PI / 2 - 0.32; bolt.position.set(0.1, 0.0, 0.15); g.add(bolt);
+    const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), steel);
+    boltKnob.position.set(0.2, -0.05, 0.15); g.add(boltKnob);
+    // trigger + a rounded trigger-guard loop
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.011, 6, 16), steel);
+    guard.rotation.y = Math.PI / 2; guard.position.set(0, -0.105, 0.15); g.add(guard);
+    mk(0.013, 0.045, 0.016, steel, 0, -0.08, 0.15);          // trigger
+    // wrist + walnut buttstock with a drop comb, and a dark buttplate
+    mk(0.072, 0.12, 0.22, wood, 0, -0.02, 0.31);            // wrist / small of the stock
+    mk(0.088, 0.2, 0.34, wood, 0, -0.03, 0.53);             // comb / butt
+    mk(0.09, 0.22, 0.045, woodDk, 0, -0.03, 0.71);          // steel buttplate
+    // sling swivels under the fore-end and butt
+    const sw1 = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 5, 10), steel); sw1.rotation.x = Math.PI / 2; sw1.position.set(0, -0.065, -0.64); g.add(sw1);
+    const sw2 = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 5, 10), steel); sw2.rotation.x = Math.PI / 2; sw2.position.set(0, -0.14, 0.5); g.add(sw2);
 
-    // boxy receiver (Roblox-blocky)
-    mk(0.09, 0.12, 0.32, steel, 0, 0.0, 0.06);
-    // bolt handle sticking out the right side — the Dead Rails tell
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.15, 8), steel);
-    bolt.rotation.z = Math.PI / 2; bolt.position.set(0.11, 0.03, 0.17); g.add(bolt);
-    const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), steel);
-    boltKnob.position.set(0.19, 0.03, 0.17); g.add(boltKnob);
-
-    // trigger + simple guard
-    mk(0.018, 0.035, 0.02, steel, 0, -0.09, 0.1);
-    mk(0.05, 0.018, 0.1, steel, 0, -0.105, 0.11);
-
-    // straight wooden buttstock to the shoulder
-    mk(0.06, 0.1, 0.16, wood, 0, -0.04, 0.26);               // wrist
-    mk(0.075, 0.16, 0.34, wood, 0, -0.03, 0.47);             // comb/butt
-    mk(0.078, 0.18, 0.04, woodDk, 0, -0.03, 0.65);           // buttplate
-
-    g.position.set(0.32, -0.38, -0.6);
+    g.position.set(0.28, -0.28, -0.52);   // raised & closer so it's easy to see
     g.rotation.set(-0.04, 0, 0);
-    g.scale.setScalar(0.95);
+    g.scale.setScalar(1.05);
     g.visible = false;
     g.userData.rest = g.rotation.clone();
     g.userData.home = g.position.clone();
@@ -420,9 +455,9 @@
     const hammer = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), dark); hammer.position.set(0, 0.07, 0.06); hammer.rotation.x = -0.3; g.add(hammer);
     const guard = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.013, 6, 12), dark); guard.position.set(0, -0.06, -0.02); g.add(guard);
     const trig = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.02), dark); trig.position.set(0, -0.06, -0.02); g.add(trig);
-    g.position.set(0.3, -0.36, -0.55);
+    g.position.set(0.26, -0.26, -0.48);   // raised & closer so it's easy to see
     g.rotation.set(-0.03, 0, 0);
-    g.scale.setScalar(1.0);
+    g.scale.setScalar(1.2);
     g.visible = false;
     g.userData.rest = g.rotation.clone();
     g.userData.home = g.position.clone();
@@ -511,9 +546,9 @@
     player.shield3d = g;
   }
 
-  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
+  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, blade: player.blade, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
   function equipWeapon(which) {
-    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
+    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, blade: !!player.hasBlade, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
     if (!have[which]) which = player.hasAxe ? 'axe' : 'fists';
     player._bowDrawing = false; player._bowCharge = 0; player._bowSnap = undefined;   // cancel any draw
     if (player.bowNock && player._nockHome) { player.bowNock.visible = true; player.bowNock.position.copy(player._nockHome); }
@@ -549,6 +584,7 @@
     if (player.hasAxe) order.push('axe');
     if (player.hasSword) order.push('sword');
     if (player.hasKatana) order.push('katana');
+    if (player.hasBlade) order.push('blade');
     if (player.hasMace) order.push('mace');
     if (player.hasScythe) order.push('scythe');
     if (player.hasScepter) order.push('scepter');
@@ -579,7 +615,7 @@
     { key: 'mace', ic: '🔨', name: 'Spiked Mace' },
     { key: 'scepter', ic: '🪄', name: 'Arcane Scepter' },
   ];
-  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
+  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', blade: 'hasBlade', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
   // Pack owned gear into the EARLIEST free slots — no fixed gaps: slot 1 = sack,
   // then each weapon you actually own fills 2, 3, 4… in order (nothing lands on
   // slot 6/8 while earlier slots sit empty).
@@ -711,9 +747,14 @@
       const e = W.enemies.list.find((x) => x.group === root);
       const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
       const head = Math.abs(hits[0].point.y - headY) < 0.45;          // struck the head
-      let dmg = player.attackDmg * (player.headMult || 1);
-      if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
-      if (head) dmg = Math.round(dmg * 2.2);
+      let dmg;
+      if (player.currentWeapon === 'blade') {
+        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * (player.headMult || 1) * (player.teamMult || 1));   // holy blade: body = attackDmg, 2× on a headshot (Paladin 50/100, Valkyrie 500/1000)
+      } else {
+        dmg = player.attackDmg * (player.headMult || 1) * (player.teamMult || 1);
+        if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
+        if (head) dmg = Math.round(dmg * (player.currentWeapon === 'blade' ? 2 : 2.2));   // blade: clean 2× headshot
+      }
       if (W.net && W.net.role === 'client') {
         W.net.sendHit(root.userData.id, dmg);  // host resolves the damage
       } else {
@@ -816,7 +857,7 @@
     W.enemies.list.forEach((e) => { if (e.alive) targets.push(e.group); });
     if (W.world.villagerGroups) W.world.villagerGroups().forEach((g) => targets.push(g));   // villagers are targetable too
     const hits = ray.intersectObjects(targets, true);
-    const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1);
+    const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1);
     let hitPos = null, hitRoot = null;
     if (hits.length) { hitRoot = findRoot(hits[0].object); hitPos = hits[0].point; }
     if (hitRoot && hitRoot.userData.type === 'enemy') { applyShot(hitRoot, dmg); if (player.bulletRefund && Math.random() < player.bulletRefund) player.shells += 1; }
@@ -838,6 +879,21 @@
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
     ray.far = 90;
+    if (player.aimbot) {                                    // Soldier: auto-lock the shot to the nearest foe
+      let best = null, bd = 90 * 90;
+      const cam = player.camera.getWorldPosition(new THREE.Vector3());
+      const fwd = player.camera.getWorldDirection(new THREE.Vector3());
+      for (const e of W.enemies.list) {
+        if (!e.alive) continue;
+        const dx = e.group.position.x - cam.x, dz = e.group.position.z - cam.z, dd = dx * dx + dz * dz;
+        if (dd > bd) continue;
+        const len = Math.hypot(dx, dz) || 1;
+        if ((dx / len) * fwd.x + (dz / len) * fwd.z < 0.1) continue;   // only foes roughly in front of you
+        if (W.world.wallBetween && W.world.wallBetween(cam.x, cam.z, e.group.position.x, e.group.position.z)) continue;   // needs line of sight
+        bd = dd; best = e;
+      }
+      if (best) { const aim = best.group.position.clone(); aim.y += (W.enemies.headY ? W.enemies.headY(best) : 1.7); ray.set(cam, aim.sub(cam).normalize()); }   // lock onto the head
+    }
     const targets = [];
     W.enemies.list.forEach((e) => { if (e.alive) targets.push(e.group); });
     if (W.world.villagerGroups) W.world.villagerGroups().forEach((g) => targets.push(g));   // villagers are targetable too
@@ -848,7 +904,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 18 * (player.gunDmgMult || 1) * (player.headMult || 1); if (head) dmg = Math.round(dmg * 2.2);
+        let dmg = 18 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1); if (head) dmg = Math.round(dmg * 2.2);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
@@ -857,8 +913,8 @@
         if (_rifleRefund && Math.random() < _rifleRefund) { player.rounds += 1; if (W.hud) W.hud.toast('🎯 Bullet recovered! (' + player.rounds + ')'); }
       } else if (root && root.userData.type === 'villager') { hitVillager(root, 18); }
     }
-    // muzzle tracer down the barrel line
-    const dir = player.camera.getWorldDirection(new THREE.Vector3());
+    // muzzle tracer down the barrel line (follows the aimbot lock when active)
+    const dir = player.aimbot ? ray.ray.direction.clone() : player.camera.getWorldDirection(new THREE.Vector3());
     const start = player.camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.7);
     const tracer = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 30),
       new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.6, fog: false }));
@@ -871,7 +927,7 @@
 
   // The Mage's arcane scepter: an infinite magic bolt — 50 dmg, 150 on a headshot.
   function fireScepter() {
-    if (W.sfx && (W.sfx.blast || W.sfx.pew)) (W.sfx.blast || W.sfx.pew)();
+    if (W.sfx) { const s = W.sfx.magic || W.sfx.blast || W.sfx.pew; if (s) s(); }   // arcane bolt
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
     ray.far = 90;
@@ -885,7 +941,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        const dmg = (head ? 150 : 50) * (player.headMult || 1);
+        const dmg = (head ? 150 : 50) * (player.headMult || 1) * (player.teamMult || 1);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
@@ -921,7 +977,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1); if (head) dmg = Math.round(dmg * 1.5);
+        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1); if (head) dmg = Math.round(dmg * 1.5);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
@@ -965,7 +1021,7 @@
   }
   function applyArrow(root, pow, head) {
     const c = pow == null ? 1 : pow;
-    let dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1);    // buffed: fuller draw hits much harder
+    let dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);    // buffed: fuller draw hits much harder
     if (head) dmg = Math.round(dmg * 2.2);                           // headshot!
     // Kawaii heart arrows: stun the foe 2s, pop hearts overhead & drop their defense 5s.
     if (player.isKawaii && W.enemies.kawaiiStun) W.enemies.kawaiiStun(root, 2, 5);
@@ -1711,6 +1767,15 @@
     W.hud.banner('REVIVED!', 'Back on your feet', '#8fd36a');
   };
 
+  // Valkyrie: press B to take flight (low altitude — Space up, Shift down, B to land).
+  player.toggleFly = function () {
+    if (!player.canFly || !player.alive || !player.active) return;
+    player._flying = !player._flying;
+    if (player._flying) { player.vy = 0; player.grounded = false; }
+    if (W.sfx && (W.sfx.whoosh || W.sfx.jump)) (W.sfx.whoosh || W.sfx.jump)();
+    if (W.hud && W.hud.toast) W.hud.toast(player._flying ? '🪽 Flight ON — Space up · Shift down · B to land' : '🪽 Flight OFF');
+  };
+
   player.takeDamage = function (amount) {
     if (!player.alive || player.downed || player.ghost) return;   // ghosts are invulnerable
     if (player.sleeping) player.wake(true);     // a hit jolts you awake
@@ -1721,6 +1786,15 @@
     if (W.sfx) { if (player.health <= 0) W.sfx.die(); else W.sfx.hurt(); }
     if (player.health <= 0) {
       player.health = 0;
+      // Valkyrie: burn a guaranteed free revive
+      if ((player.freeRevives || 0) > 0) {
+        player.freeRevives -= 1;
+        player.health = Math.round((player.maxHealth || 100) * 0.6); player.lastHurt = player._t;
+        if (player._flying) { player._flying = false; }
+        if (W.hud && W.hud.banner) W.hud.banner('🪽 VALKYRIE REVIVE', player.freeRevives + ' free revive' + (player.freeRevives === 1 ? '' : 's') + ' left!', '#8fe6ff');
+        if (W.sfx && W.sfx.revive) W.sfx.revive();
+        return;
+      }
       // Survivor class: chance to cheat death — spring back up instead of dying
       if ((player.reviveChance || 0) > 0 && Math.random() < player.reviveChance) {
         player.health = Math.round((player.maxHealth || 100) * 0.5);
@@ -2400,6 +2474,7 @@
         if (d < 1.3) {                                              // hit! then peel away
           if (host && W.enemies.damage) { const killed = W.enemies.damage(tgt.group, 22, { x: g.position.x, z: g.position.z }); if (killed && player.creditKill) player.creditKill(tgt.group.userData.kind); }
           if (player.popDamage) player.popDamage(tgt.group.position, 22, false);
+          if (W.sfx && W.sfx.screech) W.sfx.screech();
           f.mode = 'retreat'; f.cd = 1.0;
         }
       } else {                                                      // orbit high, then dive again when ready
@@ -2507,6 +2582,38 @@
       if (player.health > player.maxHealth) player.health = player.maxHealth;
       player.speedMult = night ? 10 : 2;                                    // day 2×, night 10×
       if (!night && player.active) { player._sunT = (player._sunT || 0) + dt; if (player._sunT >= 1) { player._sunT = 0; if (!vampInShade()) player.takeDamage(100); } }
+    }
+    // Werewolf CLASS: 0.5× & fragile by day; at night 10×/11×/15× (by level) all stats + huge HP
+    if (player.isWerewolf && player.alive) {
+      const night = W.world.isNight && W.world.isNight();
+      const lvl = player.classLevel || 1;
+      const nightMult = lvl >= 3 ? 15 : (lvl === 2 ? 11 : 10);   // Lv1 10× · Lv2 11× · Lv3 15×
+      player.speedMult = night ? nightMult : 0.5;
+      player.attackDmg = (player._wwBaseDmg || 150) * (night ? nightMult : 0.5);
+      const wantHp = night ? 3000 * nightMult : 100;             // night: Lv1 30k · Lv2 33k · Lv3 45k; day: fragile
+      if (player.maxHealth !== wantHp) {
+        const wasNight = player._wwNight;
+        player.maxHealth = wantHp;
+        if (night && !wasNight) { player.health = wantHp; if (W.sfx && W.sfx.howl) W.sfx.howl(); if (W.hud && W.hud.banner) W.hud.banner('🐺 WEREWOLF UNLEASHED', nightMult + '× all stats · ' + wantHp.toLocaleString() + ' HP — hunt!', '#c9d6ff'); }
+        else if (!night && wasNight && W.hud && W.hud.banner) { W.hud.banner('☀️ HUMAN AGAIN', 'Dawn saps your power — stay hidden until night', '#ffce9a'); }
+        player._wwNight = night;
+      }
+      if (player.health > player.maxHealth) player.health = player.maxHealth;
+    }
+    // Team Play talent: +25% damage per teammate on your co-op squad
+    if (player.teamPlay) {
+      const team = 1 + ((W.net && W.net.remote) ? Object.keys(W.net.remote).length : 0);
+      player.teamMult = 1 + (team - 1) * 0.25;
+    }
+    // Werewolf talent: +5,000 max health at night (not for vampires, who have their own night HP)
+    if (player.nightHpBonus && player.alive && !player.isVampire) {
+      const night = W.world.isNight && W.world.isNight();
+      if (night && !player._nightBonusOn) {
+        player._nightBonusOn = true; player.maxHealth += player.nightHpBonus; player.health += player.nightHpBonus;
+        if (W.sfx && W.sfx.howl) W.sfx.howl(); if (W.hud && W.hud.banner) W.hud.banner('🐺 WEREWOLF', '+5,000 health — the night is yours!', '#8fd36a');
+      } else if (!night && player._nightBonusOn) {
+        player._nightBonusOn = false; player.maxHealth -= player.nightHpBonus; if (player.health > player.maxHealth) player.health = player.maxHealth;
+      }
     }
     if (player.isEngineer && !player._fortified) { player._fortified = true; player.fortifyBase(); }   // build defenses once
     if (player._sentries) stepSentries(dt);
@@ -2618,6 +2725,16 @@
       const fly = 10;
       if (k.Space) player.pos.y += fly * dt;                              // ascend
       if (k.ShiftLeft || k.ShiftRight) player.pos.y -= fly * dt;          // descend
+    } else if (player._flying) {
+      // Valkyrie flight: hover, Space up / Shift down — capped low so you can't soar away
+      const groundEye = W.world.heightAt(player.pos.x, player.pos.z) + C.EYE_HEIGHT;
+      const maxEye = groundEye + 9;
+      player.vy = 0; player.grounded = false;
+      const fly = 7;
+      if (k.Space) player.pos.y += fly * dt;
+      if (k.ShiftLeft || k.ShiftRight) player.pos.y -= fly * dt;
+      if (player.pos.y > maxEye) player.pos.y = maxEye;
+      if (player.pos.y <= groundEye) { player.pos.y = groundEye; player._flying = false; if (W.hud && W.hud.toast) W.hud.toast('🪽 Landed'); }
     } else {
       const feetY = player.pos.y - C.EYE_HEIGHT;
       let standY = W.world.heightAt(player.pos.x, player.pos.z);
@@ -2706,7 +2823,7 @@
         if (U.chance(0.82)) {
           player.hunger = U.clamp(player.hunger + 26, 0, 100);
           player.fishCaught = (player.fishCaught || 0) + 1;
-          W.hud.toast('Caught a fish! 🐟 +26 food');
+          W.hud.toast('Caught a fish! 🐟 +26 food'); if (W.sfx && W.sfx.fish) W.sfx.fish();
         } else W.hud.toast('It got away…');
       }
     }

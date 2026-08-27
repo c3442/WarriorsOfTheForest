@@ -16,6 +16,12 @@
       perks: ['Balanced health & speed', '50% chance to revive on death ✨'],
       reviveChance: 0.5,
     },
+    soldier: {
+      id: 'soldier', stars: 2, name: 'Soldier', emoji: '🪖', cost: 50,
+      blurb: 'A trained rifleman with a computer-perfect trigger finger — tough, but no sprinter.',
+      perks: ['Starts with a rifle (120 rounds)', '🎯 AIMBOT — shots auto-lock to the nearest foe', '❤️ 2× health (200)', '🐢 0.5× move speed'],
+      rifle: 120, aimbot: true, spawnHealth: 200, speedMult: 0.5,
+    },
     scout: {
       id: 'scout', stars: 1, name: 'Scout', emoji: '🏃', cost: 10,
       blurb: 'Light and quick — sees far across the woods, but fragile.',
@@ -57,6 +63,24 @@
       blurb: 'Reaps souls with a lifesteal scythe — frail in daylight, monstrous at night.',
       perks: ['🌾 Vampire Scythe: slow, but hits for 250', '🩸 Lifesteal — heal for the damage you deal (5× at night)', '☀️ Day: 5,000 hp · 2× speed · burns in sun (−100 hp/sec)', '🌙 Night: 15,000 hp · 10× speed'],
       spawnHealth: 5000, speedMult: 2, attackDmg: 250, vampire: true, scythe: true,
+    },
+    werewolf: {
+      id: 'werewolf', stars: 3, name: 'Werewolf', emoji: '🐺', cost: 500,
+      blurb: 'A cursed shapeshifter — pitifully weak by day, an unstoppable monster once the moon rises.',
+      perks: ['☀️ Day: 0.5× all stats — fragile & weak', '🌙 Night: 10× all stats + 30,000 HP', '⬆️ Level scales night power: Lv1 10× · Lv2 11× · Lv3 15×', '🩸 Leveling boosts HP, speed & damage'],
+      werewolf: true,
+    },
+    paladin: {
+      id: 'paladin', stars: 2, name: 'Paladin', emoji: '🛡️', cost: 50,
+      blurb: 'A holy knight — smites foes with a radiant blade, quick on his feet and hardy.',
+      perks: ['✨ Holy Blade — 50 dmg · 100 on a headshot', '❤️ 500 health', '🏃 1.5× move speed'],
+      spawnHealth: 500, speedMult: 1.5, blade: true, attackDmg: 50,
+    },
+    valkyrie: {
+      id: 'valkyrie', stars: 5, name: 'Valkyrie', emoji: '🪽', cost: 2500,
+      blurb: 'A winged shieldmaiden — takes flight, cheats death three times, and cleaves foes with a mighty Valkyrie blade.',
+      perks: ['🪽 Press B to fly (low altitude)', '✨ 3 FREE revives', '❤️ 2,500 health', '⚔️ Valkyrie Blade — 500 body · 1,000 head'],
+      spawnHealth: 2500, blade: true, attackDmg: 500, canFly: true, freeRevives: 3,
     },
     kawaii: {
       id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true,   // 🥚 secret: only appears if your name is Sophia
@@ -101,7 +125,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['lumberjack', 'mage', 'vampire', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['soldier', 'paladin', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -170,15 +194,21 @@
       p.sightMult = d.sightMult || 1;
       p.maxHealth = d.spawnHealth || 100;
       if (d.spawnHealth) p.health = d.spawnHealth;
-      if (d.rifle) { p.hasRifle = true; p.rounds = d.rifle; }
+      if (d.rifle) { p.hasRifle = true; p.rounds = d.rifle; if (!d.hunterPets) p.currentWeapon = 'rifle'; }
+      p.aimbot = !!d.aimbot;   // Soldier: shots auto-lock to the nearest foe
       if (d.deagle) { p.hasDeagle = true; p.deagleRounds = d.deagle; }   // Ranger: bottomless Deagle
       if (d.katana) { p.hasKatana = true; p.currentWeapon = 'katana'; }  // (legacy) starts with a katana
       if (d.mace) { p.hasMace = true; p.currentWeapon = 'mace'; }        // Juggernaut: starts with a spiked mace
       if (d.scythe) { p.hasScythe = true; p.currentWeapon = 'scythe'; }  // Vampire: soul-reaping scythe
+      if (d.blade) { p.hasBlade = true; p.currentWeapon = 'blade'; }     // Paladin / Valkyrie: blade
+      p.canFly = !!d.canFly;                        // Valkyrie: press B to fly
+      p.freeRevives = d.freeRevives || 0;           // Valkyrie: guaranteed revives
       if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; p.skin = 'mage'; }  // Mage: arcane scepter + wizard skin
       p.isVampire = !!d.vampire;
       p.isKawaii = !!d.kawaii;
       p.isCatMaster = !!d.catmaster;   // 🐱 secret: K spawns cats that buff you
+      p.isWerewolf = !!d.werewolf;     // 🐺 weak by day, monstrous at night (scales with level)
+      if (d.werewolf) p._wwBaseDmg = 150;
       if (d.kawaii) {                                                     // Kawaii Fighter: Cupid's Bow + endless heart arrows
         p.hasBow = true; p.currentWeapon = 'bow'; p.arrowCount = 999999;
         p.bowColor = 0xff5aa0; p.arrowColor = 0xff4f97;
@@ -234,8 +264,18 @@
       blurb: 'Every headshot permanently DOUBLES your total damage — and it stacks with no limit. Aim high.',
       perks: ['💥 Each headshot doubles your total damage', '♾️ Stacks infinitely (resets each new game)'],
     },
+    werewolfnight: {
+      id: 'werewolfnight', name: 'Werewolf', emoji: '🐺', cost: 2000,
+      blurb: 'When the moon rises, so does your strength — swell with +5,000 health every night.',
+      perks: ['🌙 +5,000 max health at night', '☀️ Returns to normal at dawn'],
+    },
+    teamplay: {
+      id: 'teamplay', name: 'Team Play', emoji: '🤝', cost: 250,
+      blurb: 'Strength in numbers — the more players on your co-op team, the harder you all hit.',
+      perks: ['🤝 +25% damage per teammate', '🔥 5-player team = 2× damage', '(no effect when playing solo)'],
+    },
   };
-  const TORDER = ['gunslinger', 'goforthehead'];
+  const TORDER = ['gunslinger', 'goforthehead', 'werewolfnight', 'teamplay'];
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY) || '[]')); } catch (e) { return new Set(); } }
   function save(s) { LS.setItem(KEY, JSON.stringify([...s])); }
   const talents = (W.talents = {
@@ -255,6 +295,8 @@
       if (!p) return;
       if (talents.owned('gunslinger')) { p.gunDmgMult = 3; p.bulletRefund = 0.99; }
       if (talents.owned('goforthehead')) { p.headDoubles = true; p.headMult = 1; }   // each headshot ×2 total damage
+      if (talents.owned('werewolfnight')) p.nightHpBonus = 5000;                     // +5000 max health at night
+      if (talents.owned('teamplay')) p.teamPlay = true;                              // +25% damage per teammate
     },
   });
 })();

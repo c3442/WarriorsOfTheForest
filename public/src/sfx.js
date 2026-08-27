@@ -112,6 +112,14 @@
     splash() { noise(0.3, 0.42, 'highpass', 1200, 4200); tone(600, 200, 0.2, 'sine', 0.14); },                // water splash
     thud() { noise(0.14, 0.36, 'lowpass', 700, 160); tone(150, 80, 0.12, 'sine', 0.24); },                   // building / block placed
     tame() { [523, 784, 1046].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.2, now() + i * 0.11)); noise(0.2, 0.1, 'highpass', 3000, 5000, now() + 0.34); }, // befriend an animal
+    magic() { tone(1400, 500, 0.18, 'sine', 0.2); tone(700, 250, 0.22, 'triangle', 0.16, now() + 0.02); noise(0.18, 0.12, 'bandpass', 2600, 900); },   // arcane scepter bolt
+    meow() { tone(700, 900, 0.1, 'sawtooth', 0.16); tone(900, 600, 0.16, 'sawtooth', 0.14, now() + 0.1); },                                             // cat spawn
+    screech() { tone(2200, 3200, 0.09, 'sawtooth', 0.16); tone(3000, 1600, 0.12, 'sawtooth', 0.12, now() + 0.06); },                                    // falcon dive
+    reload() { noise(0.05, 0.3, 'bandpass', 1800, 900); tone(300, 300, 0.03, 'square', 0.18, now() + 0.12); noise(0.05, 0.28, 'bandpass', 1600, 800, now() + 0.16); }, // mag reload cha-chunk
+    fish() { tone(400, 900, 0.14, 'sine', 0.18); noise(0.16, 0.3, 'highpass', 1400, 4200, now() + 0.06); },                                             // reel in a fish
+    zap() { tone(1800, 200, 0.1, 'square', 0.24); noise(0.12, 0.4, 'bandpass', 3000, 800); },                                                           // energy-wall shock
+    whoosh() { noise(0.24, 0.3, 'bandpass', 400, 2200); tone(200, 700, 0.2, 'sine', 0.12); },                                                           // dash / teleport
+    reward() { [523, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.2, now() + i * 0.09)); noise(0.3, 0.12, 'highpass', 3000, 6000, now() + 0.4); }, // big fanfare
   };
   W.sfx = sfx;
 

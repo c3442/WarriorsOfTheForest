@@ -11,7 +11,7 @@
   if (!W) return;
 
   const HALF = 20;              // town is 40m square
-  const WALL_H = 4.2;
+  const WALL_H = 6.0;   // taller stone walls (everything below scales off this)
   const GATE_W = 5;             // gate gap width (on the −Z wall)
   const SPAWN_R = 95;           // garrison wakes when you get this close
   const N_BANDITS = 30;         // revolver bandits inside
