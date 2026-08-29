@@ -79,7 +79,7 @@
     medic: {
       id: 'medic', stars: 5, name: 'Medic', emoji: '⛑️', cost: 500,
       blurb: 'A battlefield medic — patches allies up fast and rushes to the fallen, but carries no axe and hits like a wet noodle.',
-      perks: ['🩹 Press B: heal a nearby teammate 20% HP (or +20% yourself)', '⚡ When a teammate goes DOWN: 30× speed for 30s to reach them (free revive)', '🎒 Starts with 2 bandages · gets NO axe', '💔 Half melee damage · −50 max health'],
+      perks: ['🩹 Press B: heal a nearby teammate 20% HP (or +20% yourself) · free teammate revives', '⚡ Lv2: when a teammate goes DOWN, 30× speed for 30s to reach them', '🎒 Starts with 2 bandages · gets NO axe', '💔 Half melee damage · −50 max health'],
       medic: true, spawnHealth: 50, noAxe: true, startBandaids: 2, dmgMult: 0.5,
     },
     valkyrie: {
@@ -172,7 +172,14 @@
     coins() { return OWNER ? 999999999 : num(KEY_COINS, 0); },   // owner: effectively infinite
     setCoins(n) { LS.setItem(KEY_COINS, String(Math.max(0, n | 0))); },
     addCoins(n) { const v = classes.coins() + (n | 0); classes.setCoins(v); return v; },
-    owned(id) { return !!DEFS[id]; },   // 🎁 GIFT: every class is unlocked for free
+    owned(id) {
+      if (!DEFS[id]) return false;
+      if (id === 'villager' || DEFS[id].free) return true;   // free starter class
+      if (OWNER) return true;                                 // the maker owns every class
+      if (id === 'kawaii') return isSophia();                 // 🥚 secret: Sophia only
+      if (id === 'catmaster') return isVivian();              // 🥚 secret: Vivian only
+      return ownedSet().has(id);                              // otherwise: only what you bought/were granted
+    },
     setName(n) { curName = n || ''; },                 // lobby feeds the live name box here
     secretUnlocked() { return isSophia() || isVivian(); },   // any secret unlocked by the current name
     secretList() { const o = []; if (isSophia()) o.push('kawaii'); if (isVivian()) o.push('catmaster'); return o; },   // which secret ids the current name unlocks

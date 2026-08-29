@@ -344,6 +344,7 @@
     const setting = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.05, 0.14, 6), gold); setting.position.y = 0.83; g.add(setting);
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; const claw = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.16, 4), gold); claw.position.set(Math.cos(a) * 0.07, 0.92, Math.sin(a) * 0.07); claw.rotation.x = Math.cos(a) * 0.5; claw.rotation.z = -Math.sin(a) * 0.5; g.add(claw); }
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), crystal); gem.position.y = 1.02; g.add(gem); player._scepterGem = gem;
+    player._scepterMats = { rod, gold, crystal };   // kept so Hades can blacken it
     g.position.set(0.4, -0.5, -0.72); g.rotation.set(-0.1, -0.35, 0.12); g.scale.setScalar(0.62); g.visible = false;
     g.userData.rest = g.rotation.clone(); g.userData.home = g.position.clone();
     camera.add(g); player.scepter = g;
@@ -560,7 +561,16 @@
     if (player.katana) player.katana.visible = which === 'katana';
     if (player.mace) player.mace.visible = which === 'mace';
     if (player.scythe) player.scythe.visible = which === 'scythe';
+    if (player.blade) player.blade.visible = which === 'blade';
     if (player.scepter) player.scepter.visible = which === 'scepter';
+    if (player.hades && player.scepter && !player._scepterBlack && player._scepterMats) {
+      // Hades wields a black scepter with a red-hot core instead of the mage's purple crystal.
+      player._scepterBlack = true;
+      const m = player._scepterMats;
+      m.rod.color.setHex(0x0a0a0c); m.rod.emissive.setHex(0x330008); m.rod.emissiveIntensity = 0.3;
+      m.gold.color.setHex(0x1a1a1e); m.gold.metalness = 0.9;
+      m.crystal.color.setHex(0x140016); m.crystal.emissive.setHex(0xff1030); m.crystal.emissiveIntensity = 2.2;
+    }
     player.axe.visible = which === 'axe';
     if (player.sword) player.sword.visible = which === 'sword';
     if (player.shotgun) player.shotgun.visible = which === 'shotgun';
@@ -1001,7 +1011,7 @@
     const dir = player.camera.getWorldDirection(new THREE.Vector3());
     const start = player.camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.7);
     const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 30),
-      new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.75, fog: false }));
+      new THREE.MeshBasicMaterial({ color: player.hades ? 0xff1030 : 0x9a5cff, transparent: true, opacity: 0.75, fog: false }));
     bolt.position.copy(start.clone().addScaledVector(dir, 15));
     bolt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
     player.scene.add(bolt);
@@ -2744,8 +2754,8 @@
       if (!night && player.active) { player._sunT = (player._sunT || 0) + dt; if (player._sunT >= 1) { player._sunT = 0; if (!vampInShade()) player.takeDamage(100); } }
     }
     // Werewolf CLASS: 0.5× & fragile by day; at night 10×/11×/15× (by level) all stats + huge HP
-    // Medic: when a teammate goes DOWN, blaze at 30× speed for 30s to reach them
-    if (player.isMedic && player.alive) {
+    // Medic Lv2+: when a teammate goes DOWN, blaze at 30× speed for 30s to reach them
+    if (player.isMedic && player.alive && (player.classLevel || 1) >= 2) {
       const down = !!(W.net && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, 90));
       if (down && !player._medicWasDown) { player._medicRushT = 30; if (W.hud && W.hud.banner) W.hud.banner('⛑️ MEDIC RUSH', '30× speed for 30s — reach the fallen!', '#8fd36a'); }
       player._medicWasDown = down;
