@@ -282,7 +282,7 @@
     });
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
       '<div style="font-size:19px;font-weight:bold;letter-spacing:1px;color:#ffce6a;">🐺 THE TALENTED WEREWOLF</div>' +
-      '<div style="font-size:15px;font-weight:bold;color:#ffd873;">🪙 ' + coins + '</div></div>' +
+      '<div style="font-size:15px;font-weight:bold;color:#ffd873;">ðª ' + (coins >= 999999999 ? '∞' : coins) + '</div></div>' +
       '<div style="font-size:12px;color:#c9b98a;margin-bottom:12px;">"Learn a talent, pup. It sticks with you forever."</div>' + rows +
       '<div style="font-size:11px;color:#b9a878;text-align:center;margin-top:2px;">press <b style="background:#2a2418;border:1px solid #56492a;border-radius:4px;padding:0 5px;">F</b> or <b style="background:#2a2418;border:1px solid #56492a;border-radius:4px;padding:0 5px;">Esc</b> to close</div>';
   }
@@ -374,12 +374,29 @@
     return out;
   }
   const kbd = (t) => '<b style="background:#22303f;border:1px solid #3a5570;border-radius:4px;padding:0 5px;">' + t + '</b>';
-  // the Buy / Equip / Equipped action for a class
+  // the Buy / Equip / Equipped action for a class (slot-aware)
   function classAction(id) {
-    const K = W.classes, d = K.DEFS[id], owned = K.owned(id), equipped = K.selected() === id, afford = K.coins() >= d.cost;
-    if (equipped) return '<div style="text-align:center;padding:11px;background:rgba(60,140,80,.18);border:2px solid #8fd36a;border-radius:10px;color:#8fd36a;font-weight:bold;font-size:15px;">✓ EQUIPPED</div>';
-    if (owned) return '<button data-act="select" data-id="' + id + '" style="width:100%;background:#2f5a8a;border:2px solid #8fbfff;color:#fff;font:bold 15px sans-serif;border-radius:10px;padding:11px;cursor:pointer;">⚔️ EQUIP THIS CLASS</button>';
+    const K = W.classes, d = K.DEFS[id], owned = K.owned(id), si = K.slotOf ? K.slotOf(id) : -1, afford = K.coins() >= d.cost;
+    if (si >= 0) return '<div style="text-align:center;padding:11px;background:rgba(60,140,80,.18);border:2px solid #8fd36a;border-radius:10px;color:#8fd36a;font-weight:bold;font-size:15px;">✓ EQUIPPED — SLOT ' + (si + 1) + '</div>' +
+      '<button data-act="unequip" data-id="' + id + '" style="width:100%;margin-top:7px;background:#5a2f2f;border:2px solid #d48a8a;color:#ffd9d9;font:bold 14px sans-serif;border-radius:10px;padding:9px;cursor:pointer;">✕ Unequip</button>';
+    if (owned) return '<button data-act="select" data-id="' + id + '" style="width:100%;background:#2f5a8a;border:2px solid #8fbfff;color:#fff;font:bold 15px sans-serif;border-radius:10px;padding:11px;cursor:pointer;">⚔️ EQUIP TO SLOT ' + ((K.activeSlot | 0) + 1) + '</button>';
     return '<button data-act="buy" data-id="' + id + '" ' + (afford ? '' : 'disabled') + ' style="width:100%;background:' + (afford ? '#3c7a2c' : '#33383f') + ';border:2px solid ' + (afford ? '#8fd36a' : '#556') + ';color:' + (afford ? '#fff' : '#9aa') + ';font:bold 15px sans-serif;border-radius:10px;padding:11px;cursor:' + (afford ? 'pointer' : 'not-allowed') + ';">' + (afford ? '🪙 Unlock for ' + d.cost : '🔒 Need ' + (d.cost - K.coins()) + ' more 🪙') + '</button>';
+  }
+  // the 3 equip slots shown at the top of the class list
+  function renderSlots() {
+    const K = W.classes, slots = K.slots ? K.slots() : [], active = K.activeSlot | 0;
+    let boxes = '';
+    for (let i = 0; i < 3; i++) {
+      const id = slots[i], d = id ? K.DEFS[id] : null, isA = i === active;
+      boxes += '<div data-slotact="pick" data-slot="' + i + '" style="flex:1;position:relative;cursor:pointer;background:' + (isA ? 'rgba(120,170,220,.22)' : 'rgba(255,255,255,.04)') + ';border:2px solid ' + (isA ? '#8fbfff' : (d ? '#3c7a5c' : '#33465e')) + ';border-radius:10px;padding:7px 5px 8px;text-align:center;min-height:66px;">' +
+        '<div style="font-size:9.5px;color:' + (isA ? '#bcd6f5' : '#7f9ab8') + ';font-weight:bold;letter-spacing:.5px;">SLOT ' + (i + 1) + '</div>' +
+        (d ? ('<div style="font-size:23px;line-height:1.15;">' + d.emoji + '</div><div style="font-size:10px;color:#eaf2fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + d.name + '</div>' +
+              '<div data-slotact="clear" data-slot="' + i + '" title="Unequip" style="position:absolute;top:1px;right:5px;color:#ff8a8a;font-size:13px;font-weight:bold;cursor:pointer;line-height:1;">✕</div>')
+            : '<div style="font-size:20px;color:#4f6f90;margin-top:5px;line-height:1.2;">＋</div><div style="font-size:9.5px;color:#6f8aa8;">empty</div>') +
+        '</div>';
+    }
+    return '<div style="display:flex;gap:7px;margin:8px 0 9px;">' + boxes + '</div>' +
+      '<div style="font-size:11px;color:#9fb4cc;margin-bottom:11px;line-height:1.4;">Equip up to <b style="color:#cfe1f5;">3</b> classes at once. Pick a slot, tap a class → <b>Equip</b>. Powers stack; when two clash, the <b style="color:#8fd36a;">upgrade wins</b>.</div>';
   }
   function renderClassList() {
     const K = W.classes, coins = K.coins(), sel = K.selected();
@@ -389,9 +406,9 @@
     if (K.secretList) K.secretList().forEach((id) => order.push(id));   // 🥚 secret classes show only for the right name (Sophia → Kawaii, Vivian → Cat Master)
     else if (K.secretUnlocked && K.secretUnlocked()) order.push('kawaii');
     order.forEach((id) => {
-      const d = K.DEFS[id], owned = K.owned(id), equipped = sel === id;
+      const d = K.DEFS[id], owned = K.owned(id), si = K.slotOf ? K.slotOf(id) : -1, equipped = si >= 0;
       const rest = equipped ? 'rgba(60,140,80,.14)' : 'rgba(255,255,255,.03)';
-      const badge = equipped ? '<span style="color:#8fd36a;font-weight:bold;font-size:12px;">✓ EQUIPPED</span>'
+      const badge = equipped ? '<span style="color:#8fd36a;font-weight:bold;font-size:12px;">✓ SLOT ' + (si + 1) + '</span>'
         : owned ? '<span style="color:#8fbfff;font-weight:bold;font-size:12px;">OWNED</span>'
         : '<span style="color:#ffd873;font-weight:bold;font-size:14px;">🪙 ' + d.cost + '</span>';
       rows += '<div data-view="' + id + '" style="display:flex;gap:12px;align-items:center;background:' + rest + ';border:1px solid ' + (equipped ? '#8fd36a' : '#2f4560') + ';border-radius:11px;padding:11px 14px;margin-bottom:8px;cursor:pointer;" ' +
@@ -404,7 +421,8 @@
     });
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
       '<div style="font-size:19px;font-weight:bold;letter-spacing:1px;color:#8fbfff;">🐺 THE CLASS WOLF</div>' +
-      '<div style="font-size:15px;font-weight:bold;color:#ffd873;">🪙 ' + coins + '</div></div>' +
+      '<div style="font-size:15px;font-weight:bold;color:#ffd873;">ðª ' + (coins >= 999999999 ? '∞' : coins) + '</div></div>' +
+      renderSlots() +
       '<div style="font-size:12px;color:#9fb4cc;margin-bottom:12px;">Tap a class to see its abilities.</div>' + rows +
       '<div style="font-size:11px;color:#7f9ab8;text-align:center;margin-top:6px;">' + kbd('F') + ' / ' + kbd('Esc') + ' to close</div>';
   }
@@ -458,7 +476,24 @@
           const r = W.classes.upgrade(id);
           if (!r.ok && r.reason === 'poor') { if (W.hud && W.hud.toast) W.hud.toast('Need ' + r.need + ' more 🪙 to upgrade'); }
           else if (r.ok) { lastUpgrade = { id: id, lvl: r.level, list: upgradeSummary(id, r.level) }; if (W.sfx && W.sfx.levelup) W.sfx.levelup(); if (W.hud && W.hud.toast) W.hud.toast('⬆️ ' + W.classes.DEFS[id].name + ' → Lv' + r.level + '!'); }
-        } else { W.classes.select(id); if (W.sfx && W.sfx.select) W.sfx.select(); if (W.hud && W.hud.toast) W.hud.toast('Equipped ' + W.classes.DEFS[id].name + ' ' + W.classes.DEFS[id].emoji); }
+        } else if (b.dataset.act === 'unequip') {
+          const si = W.classes.slotOf(id); if (si >= 0) W.classes.clearSlot(si);
+          if (W.sfx && W.sfx.select) W.sfx.select(); if (W.hud && W.hud.toast) W.hud.toast('Unequipped ' + W.classes.DEFS[id].name);
+        } else {   // select -> equip into the active slot
+          W.classes.select(id);
+          if (W.sfx && W.sfx.select) W.sfx.select();
+          if (W.hud && W.hud.toast) W.hud.toast('Equipped ' + W.classes.DEFS[id].name + ' ' + W.classes.DEFS[id].emoji + ' → Slot ' + ((W.classes.activeSlot | 0) + 1));
+        }
+        refreshClasses();
+      };
+    });
+    // the 3 equip-slot boxes at the top of the list
+    classesPanel.querySelectorAll('[data-slotact]').forEach((el) => {
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        const i = +el.dataset.slot;
+        if (el.dataset.slotact === 'clear') { W.classes.clearSlot(i); if (W.sfx && W.sfx.select) W.sfx.select(); }
+        else { W.classes.setActiveSlot(i); }
         refreshClasses();
       };
     });
@@ -522,7 +557,7 @@
     });
     giftPanel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
       '<div style="font-size:18px;font-weight:bold;letter-spacing:1px;color:#d9a8ff;">🎁 GIFT A CLASS</div>' +
-      '<div style="font-size:14px;font-weight:bold;color:#ffd873;">🪙 ' + coins + '</div></div>' +
+      '<div style="font-size:14px;font-weight:bold;color:#ffd873;">ðª ' + (coins >= 999999999 ? '∞' : coins) + '</div></div>' +
       '<div style="font-size:12px;color:#c6b4da;margin-bottom:8px;">Pick a player, then gift them a class — you pay its price.' + (giftPick ? ' Gifting to <b style="color:#fff">' + giftPickName + '</b>.' : '') + '</div>' +
       '<div style="margin-bottom:12px;">' + who + '</div>' + rows +
       '<div style="font-size:11px;color:#9d8ab6;text-align:center;margin-top:4px;">press <b style="background:#2e2338;border:1px solid #4d3d60;border-radius:4px;padding:0 5px;">T</b> / <b style="background:#2e2338;border:1px solid #4d3d60;border-radius:4px;padding:0 5px;">Esc</b> to close</div>';

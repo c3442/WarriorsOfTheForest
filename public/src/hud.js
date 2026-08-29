@@ -65,14 +65,16 @@
     els.waterNum.textContent = s.bottle + '/' + s.bottleMax;
     els.berryNum.textContent = s.berries + '/' + s.berryMax;
     if (els.bandaidNum) els.bandaidNum.textContent = s.bandaids;
-    if (els.craftWood) els.craftWood.textContent = s.wood;   // keep craft panel wood live
+    const inf = (window.WOTF && window.WOTF.player && window.WOTF.player.ownerInfinite);   // owner: show ∞ not giant numbers
+    const woodTxt = inf ? '∞' : s.wood, coinTxt = inf ? '∞' : (s.coins || 0);
+    if (els.craftWood) els.craftWood.textContent = woodTxt;   // keep craft panel wood live
     els.todIcon.textContent = s.night ? '🌙' : '☀️';
     els.todLabel.textContent = s.night ? 'Night' : 'Day';
     els.dayNum.textContent = s.day;
     els.foeNum.textContent = s.foes;
-    els.woodNum.textContent = s.wood;
+    els.woodNum.textContent = woodTxt;
     els.killNum.textContent = s.kills;
-    if (els.coinNum) els.coinNum.textContent = s.coins || 0;
+    if (els.coinNum) els.coinNum.textContent = coinTxt;
     hud.refreshHotbar();     // 10-slot number-key hotbar (icons, ammo, selection)
     if (hud._inv) hud.refreshInv();          // keep the inventory live while open
     hud.drawMinimap();
@@ -158,7 +160,7 @@
   };
   hud.refreshInv = function () {
     const p = W.player; if (!els.invPanel) return;
-    els.invWood.textContent = p.wood;
+    els.invWood.textContent = p.ownerInfinite ? '∞' : p.wood;
     els.invBerries.textContent = p.berries + '/' + p.berryMax;
     els.invBandaids.textContent = p.bandaids;
     els.invWater.textContent = p.bottle + '/' + p.bottleMax;

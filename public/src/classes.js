@@ -151,6 +151,46 @@
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
   function saveOwned(s) { LS.setItem(KEY_OWNED, JSON.stringify([...s])); }
 
+  // --- Multiclass: equip up to 3 classes at once (slots) ----------------------
+  const KEY_SLOTS = 'wotf_classslots', MAX_SLOTS = 3;
+  function secretOk(id) { if (id === 'kawaii') return isSophia(); if (id === 'catmaster') return isVivian(); return true; }
+  function rawSlots() {
+    let a; try { a = JSON.parse(LS.getItem(KEY_SLOTS) || 'null'); } catch (e) { a = null; }
+    if (!Array.isArray(a)) { const s = LS.getItem(KEY_SEL); a = [s && DEFS[s] ? s : null, null, null]; }   // migrate from the old single-select
+    a = a.slice(0, MAX_SLOTS); while (a.length < MAX_SLOTS) a.push(null);
+    return a;
+  }
+  function saveSlots(a) { LS.setItem(KEY_SLOTS, JSON.stringify(a.slice(0, MAX_SLOTS))); LS.setItem(KEY_SEL, a[0] || 'villager'); }
+
+  // Merge several class defs into one, "upgrade wins": for every stat take the BEST
+  // value (a class that doesn't touch a stat contributes its neutral default), and
+  // OR together all the boolean powers. Single class in → that class's values out.
+  function mergeDefs(ids) {
+    const defs = ids.map((id) => DEFS[id]).filter(Boolean);
+    if (!defs.length) return DEFS.villager;
+    const m = { id: ids[0], perks: [], multi: defs.length > 1, parts: ids.slice() };
+    const MULT = ['speedMult', 'sightMult', 'dmgMult'];                     // 1 = neutral
+    const NUM = ['spawnHealth', 'rifle', 'deagle', 'katana', 'teamRevives', 'startBandaids', 'attackDmg', 'axeLevel', 'knights', 'reviveChance', 'spartans'];
+    const BOOL = ['aimbot', 'mace', 'scythe', 'blade', 'canFly', 'hades', 'scepter', 'vampire', 'kawaii', 'catmaster', 'werewolf', 'medic', 'axe', 'tameBears', 'hunterPets', 'engineer', 'ares'];
+    for (const k of MULT) { let has = false, best = -Infinity; for (const d of defs) { const v = (d[k] != null) ? d[k] : 1; if (d[k] != null) has = true; if (v > best) best = v; } if (has) m[k] = best; }
+    for (const k of NUM) { let has = false, best = -Infinity; for (const d of defs) if (d[k] != null) { has = true; if (d[k] > best) best = d[k]; } if (has) m[k] = best; }
+    for (const k of BOOL) { for (const d of defs) if (d[k]) { m[k] = true; break; } }
+    m.noAxe = defs.every((d) => d.noAxe);   // "no axe" is a downgrade — only sticks if EVERY class forbids it
+    m.emoji = ids.map((id) => DEFS[id].emoji).join('');
+    m.name = ids.map((id) => DEFS[id].name).join(' + ');
+    m.blurb = defs.length > 1 ? ('Multiclass — powers stacked, best of every stat.') : defs[0].blurb;
+    m._level = Math.max.apply(null, ids.map((id) => classes.level(id)));   // scale by the highest equipped level
+    return m;
+  }
+  // the weapon a class starts holding (used to pick the primary slot's weapon)
+  function classWeapon(id) {
+    const d = DEFS[id]; if (!d) return null;
+    if (d.scepter) return 'scepter'; if (d.scythe) return 'scythe'; if (d.blade) return 'blade';
+    if (d.mace) return 'mace'; if (d.katana) return 'katana'; if (d.kawaii) return 'bow';
+    if (d.rifle && !d.hunterPets) return 'rifle'; if (d.deagle) return 'deagle'; if (d.axe) return 'axe';
+    return null;
+  }
+
   // 🥚 secret class gate: the Kawaii Fighter only exists for players named "Sophia".
   // `curName` tracks the name being typed in the lobby; falls back to the play name.
   let curName = '';
@@ -197,8 +237,25 @@
       m[id] = lv + 1; LS.setItem(KEY_LVLS, JSON.stringify(m));
       return { ok: true, level: lv + 1 };
     },
-    selected() { const s = LS.getItem(KEY_SEL); if (s === 'kawaii' && !isSophia()) return 'villager'; if (s === 'catmaster' && !isVivian()) return 'villager'; return s && DEFS[s] ? s : 'villager'; },
-    select(id) { if (classes.owned(id)) { LS.setItem(KEY_SEL, id); return true; } return false; },
+    // --- multiclass slots: equip up to 3 classes at once ---
+    activeSlot: 0,
+    setActiveSlot(i) { classes.activeSlot = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0)); },
+    slots() { return rawSlots().map((id) => (id && DEFS[id] && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
+    equippedIds() { const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },
+    slotOf(id) { return classes.slots().indexOf(id); },
+    isEquipped(id) { return classes.slots().indexOf(id) >= 0; },
+    setSlot(i, id) {
+      i = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0));
+      if (id && (!classes.owned(id) || !secretOk(id))) return false;
+      const a = rawSlots();
+      if (id) for (let k = 0; k < a.length; k++) if (a[k] === id && k !== i) a[k] = null;   // a class can't sit in two slots
+      a[i] = id || null;
+      saveSlots(a);
+      return true;
+    },
+    clearSlot(i) { return classes.setSlot(i, null); },
+    selected() { const a = classes.slots(); const s = a[0] || classes.equippedIds()[0]; return s && DEFS[s] ? s : 'villager'; },   // primary (slot 0) — back-compat
+    select(id) { if (!classes.owned(id) || !secretOk(id)) return false; return classes.setSlot(classes.activeSlot, id); },   // equip into the active slot
     // Try to buy a class. Returns {ok, reason, need}.
     buy(id) {
       const d = DEFS[id]; if (!d) return { ok: false, reason: 'unknown' };
@@ -213,10 +270,11 @@
     grant(id) { if (!DEFS[id]) return false; const s = ownedSet(); s.add(id); saveOwned(s); return true; },
     // Apply the selected class to a freshly-initialised player object.
     applyToPlayer(p) {
-      let d = DEFS[classes.selected()];
-      if (d && d.kawaii && !isSophia(W.net && W.net.myName)) d = DEFS.villager;   // 🥚 never leak the secret to a non-Sophia
-      if (d && d.catmaster && !isVivian(W.net && W.net.myName)) d = DEFS.villager;   // 🥚 never leak the secret to a non-Vivian
-      if (!d || !p) return null;
+      if (!p) return null;
+      let ids = classes.equippedIds();
+      if (!ids.length) ids = ['villager'];
+      const d = mergeDefs(ids);       // merged, "upgrade wins"; single class -> that class's values
+      p.multiClasses = ids.slice();   // the classes you actually have equipped
       p.playerClass = d.id;
       if (d.id !== 'villager') p.skin = d.id;   // every class wears its own skin (villager keeps the boy/girl pick)
       p.speedMult = d.speedMult || 1;
@@ -257,13 +315,13 @@
       p.isHunter = !!d.hunterPets;                  // Hunter: alpha-wolf pack + falcons + bullet recovery
       p.knightSummons = d.knights || 0;
       p.treelingCoins = classes.coins();   // seed the in-game counter from the saved wallet
-      if (OWNER) p.wood = 999999999999999999999999999999999999;   // maker perk: effectively infinite wood
+      if (OWNER) { p.wood = 999999; p.ownerInfinite = true; }   // maker perk: effectively infinite wood (shown as ∞)
       p.reviveChance = d.reviveChance || 0;         // Survivor: chance to cheat death
       p.isEngineer = !!d.engineer;                  // Engineer: fortify the base on spawn
       p.isAres = !!d.ares;                          // Ares: war-god who grows per kill + Spartan phalanx
       p.spartanCap = d.spartans || 0;              // max Spartans Ares can field
       // --- level scaling: Lv2/Lv3 make the class way better ---
-      const lvl = classes.level(d.id); p.classLevel = lvl;
+      const lvl = d._level || classes.level(d.id); p.classLevel = lvl;
       if (lvl > 1) {
         const hb = lvl === 2 ? 1.8 : 3.2;           // health & summon boost
         const sb = lvl === 2 ? 1.3 : 1.7;           // speed boost
@@ -276,6 +334,8 @@
         if (p.attackDmg) p.attackDmg = Math.round(p.attackDmg * (lvl === 2 ? 1.6 : 2.5));
       }
       if (p.isVampire) { const vm = lvl === 1 ? 1 : (lvl === 2 ? 1.8 : 3.2); p._vampDayHp = Math.round(5000 * vm); p._vampNightHp = Math.round(15000 * vm); }
+      // multiclass: start holding the PRIMARY (slot-1) class's weapon if it grants one
+      const pw = classWeapon(ids[0]); if (pw) p.currentWeapon = pw;
       return d;
     },
   });
