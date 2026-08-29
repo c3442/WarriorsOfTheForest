@@ -76,6 +76,12 @@
       perks: ['✨ Holy Blade — 50 dmg · 100 on a headshot', '❤️ 500 health', '🏃 1.5× move speed'],
       spawnHealth: 500, speedMult: 1.5, blade: true, attackDmg: 50,
     },
+    medic: {
+      id: 'medic', stars: 5, name: 'Medic', emoji: '⛑️', cost: 500,
+      blurb: 'A battlefield medic — patches allies up fast and rushes to the fallen, but carries no axe and hits like a wet noodle.',
+      perks: ['🩹 Press B: heal a nearby teammate 20% HP (or +20% yourself)', '⚡ When a teammate goes DOWN: 30× speed for 30s to reach them (free revive)', '🎒 Starts with 2 bandages · gets NO axe', '💔 Half melee damage · −50 max health'],
+      medic: true, spawnHealth: 50, noAxe: true, startBandaids: 2, dmgMult: 0.5,
+    },
     valkyrie: {
       id: 'valkyrie', stars: 5, name: 'Valkyrie', emoji: '🪽', cost: 2500,
       blurb: 'A winged shieldmaiden — takes flight, cheats death three times, and cleaves foes with a mighty Valkyrie blade.',
@@ -139,7 +145,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['hades', 'soldier', 'paladin', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['hades', 'soldier', 'paladin', 'medic', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -227,6 +233,10 @@
       p.isCatMaster = !!d.catmaster;   // 🐱 secret: K spawns cats that buff you
       p.isWerewolf = !!d.werewolf;     // 🐺 weak by day, monstrous at night (scales with level)
       if (d.werewolf) p._wwBaseDmg = 150;
+      p.isMedic = !!d.medic;           // ⛑️ heals teammates, rushes to the fallen, no axe, weak fighter
+      if (d.noAxe) p.noAxe = true;
+      if (d.dmgMult) p.classDmgMult = d.dmgMult;   // half melee damage (uses the shared melee classDmgMult hook)
+      if (d.startBandaids) p.bandaids = (p.bandaids || 0) + d.startBandaids;
       if (d.kawaii) {                                                     // Kawaii Fighter: Cupid's Bow + endless heart arrows
         p.hasBow = true; p.currentWeapon = 'bow'; p.arrowCount = 999999;
         p.bowColor = 0xff5aa0; p.arrowColor = 0xff4f97;

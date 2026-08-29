@@ -290,6 +290,8 @@
       const total = (W.classes && W.classes.addCoins) ? W.classes.addCoins(coins) : ((W.player.treelingCoins || 0) + coins);
       if (W.player) W.player.treelingCoins = total;
       if (W.hud && W.hud.toast) W.hud.toast('🪙 The maker gave you ' + coins + ' coins! (' + total + ')');
+    } else if (m.t === 'heal') {
+      if (W.player) { const h = Math.round((W.player.maxHealth || 100) * (m.pct || 0.2)); W.player.health = Math.min(W.player.maxHealth || 100, (W.player.health || 0) + h); if (W.hud && W.hud.toast) W.hud.toast('⛑️ A Medic healed you +' + h + '!'); }
     }
   }
 
@@ -307,6 +309,18 @@
     return false;
   };
   net.sendRevive = function () { for (const c of net._conns) { if (c.open) c.send({ t: 'revive' }); } };
+  // Medic: heal the nearest LIVE teammate within range for pct of their max HP. Returns true if one was healed.
+  net.healNearest = function (pos, range, pct) {
+    let bestId = null, bd = range || 6;
+    for (const id in net.remote) {
+      const r = net.remote[id]; if (!r.pose || r.pose.down) continue;
+      const d = Math.hypot(r.pose.x - pos.x, r.pose.z - pos.z);
+      if (d < bd) { bd = d; bestId = id; }
+    }
+    if (!bestId) return false;
+    for (const c of net._conns) { if (c.peer === bestId && c.open) { c.send({ t: 'heal', pct: pct || 0.2 }); return true; } }
+    return false;
+  };
 
   // Nearest living teammate's position (a ghost flies to one to revive).
   net.nearestTeammate = function (pos) {

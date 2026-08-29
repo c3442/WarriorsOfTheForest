@@ -22,7 +22,7 @@
     sleeping: false, sleepT: 0, hugStuffie: null,
     building: null, invOpen: false,
     sitting: false, _seat: null, _seatHint: false,
-    hasShotgun: false, shells: 0,
+    hasShotgun: false, shells: 0, gunMag: {}, reloading: false, reloadT: 0, reloadW: null,
     hasRifle: false, rounds: 0,                                                // rifle is a rare 5% chest find
     hasDeagle: false, deagleRounds: 0,                                         // Desert Eagle — from your starter box (7 rounds, 150 dmg)
     hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0, chips: 0,       // wolfMeat = raw (cook it), cookedMeat = edible, chips = snack (+20 hunger)
@@ -851,9 +851,51 @@
     else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
     player.popDamage(root.position, dmg);
   }
+  // --- Magazines & reloading: revolver 6 · rifle 30 · shotgun 8 · 3.2s each ----
+  const MAG = { deagle: 6, rifle: 30, shotgun: 8 };
+  const RELOAD_SEC = 3.2;
+  function gunReserve(w) { return w === 'deagle' ? player.deagleRounds : w === 'rifle' ? player.rounds : player.shells; }
+  function setGunReserve(w, v) { if (w === 'deagle') player.deagleRounds = v; else if (w === 'rifle') player.rounds = v; else player.shells = v; }
+  function magCount(w) { const m = player.gunMag || (player.gunMag = {}); return m[w] | 0; }
+  function fillMag(w) {                                   // instant top-up from the spare reserve
+    const m = player.gunMag || (player.gunMag = {});
+    const take = Math.min(MAG[w] - (m[w] | 0), gunReserve(w));
+    if (take <= 0) return false;
+    m[w] = (m[w] | 0) + take; setGunReserve(w, gunReserve(w) - take); return true;
+  }
+  // true if a round is chambered (the first mag loads free); otherwise kicks off a reload
+  function readyToFire(w) {
+    if (player.reloading) return false;
+    const m = player.gunMag || (player.gunMag = {});
+    if (m[w] == null) fillMag(w);                         // first draw of this gun: load the mag for free
+    if ((m[w] | 0) > 0) return true;
+    player.reload();                                      // empty mag -> begin a 3.2s reload
+    return false;
+  }
+  function spendRound(w) { const m = player.gunMag; m[w] = (m[w] | 0) - 1; }
+  function refundRound(w) { const m = player.gunMag || (player.gunMag = {}); m[w] = Math.min(MAG[w], (m[w] | 0) + 1); }
+  function ammoLabel(w) { return magCount(w) + '/' + MAG[w] + (gunReserve(w) > 0 ? '  (' + gunReserve(w) + ' spare)' : ''); }
+  player.reload = function () {
+    const w = player.currentWeapon; if (!MAG[w] || player.reloading) return;
+    if (magCount(w) >= MAG[w]) { if (W.hud) W.hud.toast('Magazine full 🔫'); return; }
+    if (gunReserve(w) <= 0) { if (W.hud) W.hud.toast('No spare ammo to reload 🔫'); return; }
+    player.reloading = true; player.reloadT = RELOAD_SEC; player.reloadW = w;
+    if (W.sfx && W.sfx.select) W.sfx.select();
+    if (W.hud) W.hud.toast('🔄 Reloading… (3.2s)');
+  };
+  player.stepReload = function (dt) {
+    if (!player.reloading) return;
+    player.reloadT -= dt;
+    if (player.reloadT <= 0) {
+      const w = player.reloadW; player.reloading = false; fillMag(w);
+      if (W.sfx && W.sfx.select) W.sfx.select();
+      if (W.hud) W.hud.toast('🔫 Reloaded — ' + ammoLabel(w));
+    }
+  };
+
   function fireShotgun() {
-    if (player.shells <= 0) { W.hud.toast('Out of shells 🔫'); return; }
-    player.shells -= 1;
+    if (!readyToFire('shotgun')) return;
+    spendRound('shotgun');
     if (W.sfx) W.sfx.shotgun();
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
@@ -865,7 +907,7 @@
     const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1);
     let hitPos = null, hitRoot = null;
     if (hits.length) { hitRoot = findRoot(hits[0].object); hitPos = hits[0].point; }
-    if (hitRoot && hitRoot.userData.type === 'enemy') { applyShot(hitRoot, dmg); if (player.bulletRefund && Math.random() < player.bulletRefund) player.shells += 1; }
+    if (hitRoot && hitRoot.userData.type === 'enemy') { applyShot(hitRoot, dmg); if (player.bulletRefund && Math.random() < player.bulletRefund) refundRound('shotgun'); }
     else if (hitRoot && hitRoot.userData.type === 'villager') hitVillager(hitRoot, dmg);
     if (hitPos) {                              // buckshot splash to nearby foes
       for (const e of W.enemies.list) {
@@ -873,13 +915,13 @@
         if (Math.hypot(e.group.position.x - hitPos.x, e.group.position.z - hitPos.z) < 3) applyShot(e.group, 4);
       }
     }
-    W.hud.toast('💥 BOOM — ' + player.shells + ' shells left');
+    W.hud.toast('💥 BOOM — ' + ammoLabel('shotgun'));
   }
 
   // The rifle: a fast, long-range precision shot — single target, high damage, with a muzzle tracer.
   function fireRifle() {
-    if (player.rounds <= 0) { W.hud.toast('Out of rounds 🎯 — find more in chests'); return; }
-    player.rounds -= 1;
+    if (!readyToFire('rifle')) return;
+    spendRound('rifle');
     if (W.sfx && W.sfx.gun) W.sfx.gun();
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
@@ -915,7 +957,7 @@
         player.popDamage(root.position, dmg, head);
         if (head) { if (W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
         const _rifleRefund = Math.max(player.bulletRefund || 0, (player.isHunter && (player.classLevel || 1) >= 2) ? 0.5 : 0);   // Hunter Lv2 or Gunslinger talent
-        if (_rifleRefund && Math.random() < _rifleRefund) { player.rounds += 1; if (W.hud) W.hud.toast('🎯 Bullet recovered! (' + player.rounds + ')'); }
+        if (_rifleRefund && Math.random() < _rifleRefund) { refundRound('rifle'); if (W.hud) W.hud.toast('🎯 Bullet recovered!'); }
       } else if (root && root.userData.type === 'villager') { hitVillager(root, 18); }
     }
     // muzzle tracer down the barrel line (follows the aimbot lock when active)
@@ -927,7 +969,7 @@
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
     player.scene.add(tracer);
     setTimeout(() => player.scene.remove(tracer), 70);
-    W.hud.toast('🎯 ' + player.rounds + ' rounds left');
+    W.hud.toast('🎯 ' + ammoLabel('rifle'));
   }
 
   // The Mage's arcane scepter: an infinite magic bolt — 50 dmg, 150 on a headshot.
@@ -968,8 +1010,8 @@
 
   // The Desert Eagle — a hard-hitting hitscan pistol (150 dmg, 7-round mag).
   function fireDeagle() {
-    if (player.deagleRounds <= 0) { W.hud.toast('Deagle empty 🔫 — out of rounds'); return; }
-    player.deagleRounds -= 1;
+    if (!readyToFire('deagle')) return;
+    spendRound('deagle');
     if (W.sfx) (W.sfx.deagle || W.sfx.gun)();
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
@@ -989,7 +1031,7 @@
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
         if (head) { if (W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
-        if (player.bulletRefund && Math.random() < player.bulletRefund) player.deagleRounds += 1;   // Gunslinger refund
+        if (player.bulletRefund && Math.random() < player.bulletRefund) refundRound('deagle');   // Gunslinger refund
       } else if (root && root.userData.type === 'villager') { hitVillager(root, Math.round(150 * (player.gunDmgMult || 1))); }
     }
     const dir = player.camera.getWorldDirection(new THREE.Vector3());
@@ -1000,7 +1042,7 @@
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
     player.scene.add(tracer);
     setTimeout(() => player.scene.remove(tracer), 70);
-    W.hud.toast('🔫 ' + player.deagleRounds + '/7 rounds');
+    W.hud.toast('🔫 ' + ammoLabel('deagle'));
   }
 
   // The bow: looses a coloured arrow that flies and hits a foe.
@@ -1211,11 +1253,16 @@
   player.spawnStarterBox = function (name) {
     // No more crates — you simply START with your kit: an axe, 5 cooked meat, and 4 chips.
     if (player.starterBox && player.starterBox.group) player.scene.remove(player.starterBox.group);
-    player.hasAxe = true;
     player.cookedMeat = (player.cookedMeat || 0) + 5;
     player.chips = (player.chips || 0) + 4;                   // 4 chips, 20 hunger each (eat with E)
-    equipWeapon('axe');
     player.starterBox = { opened: true };                    // mark done so the F-prompt never shows
+    if (player.noAxe) {                                       // ⛑️ Medic: no axe — fists only, keeps their bandages
+      equipWeapon('fists');
+      if (W.hud) { W.hud.banner('⛑️ MEDIC KIT', '2 Bandages · 5 Cooked Meat · 4 Chips · no axe', '#8fd36a'); W.hud.toast('🩹 x2 bandages · 🍖 x5 cooked meat · 🍟 x4 chips'); }
+      return;
+    }
+    player.hasAxe = true;
+    equipWeapon('axe');
     if (W.hud) { W.hud.banner('🎒 STARTER KIT', 'Axe · 5 Cooked Meat · 4 Chips', '#ffd873'); W.hud.toast('🪓 Axe  ·  🍖 x5 cooked meat  ·  🍟 x4 chips (E to eat)'); }
     return;
   };
@@ -1717,16 +1764,25 @@
   // B: revive a downed teammate (co-op) or patch yourself up with a bandaid.
   player.useBandaid = function () {
     if (!player.alive || player.downed) return;
-    if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; }
-    if (W.net && W.net.role && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, 2.8)) {
-      player.bandaids -= 1; W.net.sendRevive();
-      W.hud.toast('Revived a teammate! 🩹');
+    const medic = player.isMedic;
+    // 1) revive a downed teammate (co-op) — the Medic reaches further and does it FREE
+    if (W.net && W.net.role && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, medic ? 4.0 : 2.8)) {
+      if (!medic) { if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; } player.bandaids -= 1; }
+      W.net.sendRevive();
+      W.hud.toast(medic ? '⛑️ Revived a teammate — free!' : 'Revived a teammate! 🩹');
       return;
     }
+    if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; }
+    // 2) Medic: heal the nearest LIVE teammate for 20% of their max HP
+    if (medic && W.net && W.net.role && W.net.healNearest && W.net.healNearest(player.pos, 6, 0.2)) {
+      player.bandaids -= 1; W.hud.toast('⛑️ Healed a teammate 🩹 +20%'); return;
+    }
+    // 3) heal yourself (Medic +20% of max, everyone else +50 flat)
     if (player.health < (player.maxHealth || 100)) {
       player.bandaids -= 1;
-      player.health = U.clamp(player.health + 50, 0, player.maxHealth || 100);
-      W.hud.toast('Patched up 🩹 +50 health');
+      const amt = medic ? Math.round((player.maxHealth || 100) * 0.2) : 50;
+      player.health = U.clamp(player.health + amt, 0, player.maxHealth || 100);
+      W.hud.toast((medic ? '⛑️ Patched up 🩹 +' : 'Patched up 🩹 +') + amt + (medic ? ' (20%)' : ' health'));
     } else { W.hud.toast('Already full health'); }
   };
 
@@ -2688,6 +2744,14 @@
       if (!night && player.active) { player._sunT = (player._sunT || 0) + dt; if (player._sunT >= 1) { player._sunT = 0; if (!vampInShade()) player.takeDamage(100); } }
     }
     // Werewolf CLASS: 0.5× & fragile by day; at night 10×/11×/15× (by level) all stats + huge HP
+    // Medic: when a teammate goes DOWN, blaze at 30× speed for 30s to reach them
+    if (player.isMedic && player.alive) {
+      const down = !!(W.net && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, 90));
+      if (down && !player._medicWasDown) { player._medicRushT = 30; if (W.hud && W.hud.banner) W.hud.banner('⛑️ MEDIC RUSH', '30× speed for 30s — reach the fallen!', '#8fd36a'); }
+      player._medicWasDown = down;
+      if ((player._medicRushT || 0) > 0) { player._medicRushT -= dt; player.speedMult = 30; }
+      else player.speedMult = 1;
+    }
     if (player.isWerewolf && player.alive) {
       const night = W.world.isNight && W.world.isNight();
       const lvl = player.classLevel || 1;
@@ -2736,6 +2800,7 @@
     if (player.cupids) player.stepCupids(dt);                                  // Kawaii's cupid swarm
     if (player.spartanCap > 0 && !player.spartans) player.summonSpartans();     // Ares: rally the phalanx once
     if (player.spartans) player.stepSpartans(dt);                              // Ares' Spartan phalanx
+    if (player.reloading) player.stepReload(dt);                               // gun reload timer (3.2s)
     if (player.cats) player.stepCats(dt);                                      // Cat Master's cat swarm
     if (player.isHunter && !player._hunterStarted) { player._hunterStarted = true; player.spawnAlphaWolf(); }   // Hunter's starting alpha wolf
     if (player.wolves) player.stepWolves(dt);                                  // Hunter's alpha-wolf pack
@@ -3050,7 +3115,7 @@
       alive: true, downed: false, bleedT: 0, bandaids: 0, ghost: false, ghostT: 0,
       sleeping: false, sleepT: 0, hugStuffie: null, building: null, invOpen: false,
       sitting: false, _seat: null, _seatHint: false,
-      hasShotgun: false, shells: 0, hasRifle: false, rounds: 0, hasBow: false, arrowCount: 0, saplings: 0,
+      hasShotgun: false, shells: 0, gunMag: {}, reloading: false, reloadT: 0, reloadW: null, hasRifle: false, rounds: 0, hasBow: false, arrowCount: 0, saplings: 0,
       hasDeagle: false, deagleRounds: 0, hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0, chips: 0,
       health: 100, stamina: 100, hunger: 100, thirst: 100,
       bottle: 5, bottleMax: 5, berries: 0, wood: START_WOOD, kills: 0, banditKills: 0, treelingCoins: 0, vy: 0,
