@@ -59,6 +59,7 @@
   }
 
   function spawnCrate() {
+    return;                          // DISABLED: you now start with your kit directly — no crates.
     if (spawned) return; const p = P(); if (!p || !p.pos) return;
     owner = myName();
     crate = makeCrate(owner);

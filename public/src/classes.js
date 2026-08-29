@@ -79,8 +79,8 @@
     valkyrie: {
       id: 'valkyrie', stars: 5, name: 'Valkyrie', emoji: '🪽', cost: 2500,
       blurb: 'A winged shieldmaiden — takes flight, cheats death three times, and cleaves foes with a mighty Valkyrie blade.',
-      perks: ['🪽 Press B to fly (low altitude)', '✨ 3 FREE revives', '❤️ 2,500 health', '⚔️ Valkyrie Blade — 500 body · 1,000 head'],
-      spawnHealth: 2500, blade: true, attackDmg: 500, canFly: true, freeRevives: 3,
+      perks: ['🪽 Press B to fly (low altitude)', '✨ Revive downed teammates 3× (co-op — swoop near them)', '❤️ 2,500 health', '⚔️ Valkyrie Blade — 500 body · 1,000 head'],
+      spawnHealth: 2500, blade: true, attackDmg: 500, canFly: true, teamRevives: 3,
     },
     kawaii: {
       id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true,   // 🥚 secret: only appears if your name is Sophia
@@ -118,6 +118,20 @@
       perks: ['🪄 Starts with an Arcane Scepter', '🔮 50 dmg per bolt · 150 on a headshot', '♾️ Infinite magic — never runs out'],
       scepter: true,
     },
+    hades: {
+      id: 'hades', divine: true, stars: 5, name: 'Hades', emoji: '💀', cost: 10000,
+      blurb: 'God of the Underworld — DIVINE rank. Press N to arm ability mode, then 1 / 2 / 3 to unleash them.',
+      perks: [
+        '💀 100,000 HP · 5× speed · 10× damage · grows stronger per kill',
+        '🌙 UNKILLABLE at night — health never drops below 1',
+        '🪄 Starts with the Arcane Scepter (no auto-shoot)',
+        '🌑 [1] Helm of Darkness — INVISIBLE & invulnerable until you attack (6s cd)',
+        '🩸 [2] Wrath — 10s of lifesteal, 2× at night (10s cd)',
+        '🐕‍🦺 [3] CERBERUS — a 100,000-HP three-headed guardian: tanks every hit, 25,000 dmg/strike, 1 min (5 min cd)',
+        '⌨️ Cooldowns start when the ability ends',
+      ],
+      spawnHealth: 100000, speedMult: 5, scepter: true, hades: true, attackDmg: 500,
+    },
     lumberjack: {
       id: 'lumberjack', stars: 3, name: 'Lumberjack', emoji: '🪓', cost: 250,
       blurb: 'A burly woodsman whose axe is an absolute monster — it one-shots most foes and fells trees in a single swing.',
@@ -125,7 +139,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['soldier', 'paladin', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['hades', 'soldier', 'paladin', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -152,12 +166,12 @@
     coins() { return OWNER ? 999999999 : num(KEY_COINS, 0); },   // owner: effectively infinite
     setCoins(n) { LS.setItem(KEY_COINS, String(Math.max(0, n | 0))); },
     addCoins(n) { const v = classes.coins() + (n | 0); classes.setCoins(v); return v; },
-    owned(id) { return id === 'villager' || (id === 'kawaii' && isSophia()) || (id === 'catmaster' && isVivian()) || ownedSet().has(id); },   // secret classes are free for the right name
+    owned(id) { return !!DEFS[id]; },   // 🎁 GIFT: every class is unlocked for free
     setName(n) { curName = n || ''; },                 // lobby feeds the live name box here
     secretUnlocked() { return isSophia() || isVivian(); },   // any secret unlocked by the current name
     secretList() { const o = []; if (isSophia()) o.push('kawaii'); if (isVivian()) o.push('catmaster'); return o; },   // which secret ids the current name unlocks
     // --- class levels: Lv1 base, Lv2 = 2x price, Lv3 = 5x price, each way stronger ---
-    level(id) { let m; try { m = JSON.parse(LS.getItem(KEY_LVLS) || '{}'); } catch (e) { m = {}; } return Math.max(1, Math.min(3, m[id] || 1)); },
+    level(id) { if (id === 'president') return 3; let m; try { m = JSON.parse(LS.getItem(KEY_LVLS) || '{}'); } catch (e) { m = {}; } return Math.max(1, Math.min(3, m[id] || 1)); },   // 👑 President is always max level
     upgradeCost(id) { const d = DEFS[id]; if (!d) return null; const lv = classes.level(id); if (lv >= 3) return null; const base = d.cost || 100; return base * (lv === 1 ? 2 : 5); },
     upgrade(id) {
       const d = DEFS[id]; if (!d) return { ok: false, reason: 'unknown' };
@@ -182,6 +196,8 @@
       const s = ownedSet(); s.add(id); saveOwned(s); classes.select(id);
       return { ok: true };
     },
+    // Unlock a class for FREE (used by the lobby gifting system — the giver already paid).
+    grant(id) { if (!DEFS[id]) return false; const s = ownedSet(); s.add(id); saveOwned(s); return true; },
     // Apply the selected class to a freshly-initialised player object.
     applyToPlayer(p) {
       let d = DEFS[classes.selected()];
@@ -202,7 +218,9 @@
       if (d.scythe) { p.hasScythe = true; p.currentWeapon = 'scythe'; }  // Vampire: soul-reaping scythe
       if (d.blade) { p.hasBlade = true; p.currentWeapon = 'blade'; }     // Paladin / Valkyrie: blade
       p.canFly = !!d.canFly;                        // Valkyrie: press B to fly
-      p.freeRevives = d.freeRevives || 0;           // Valkyrie: guaranteed revives
+      p.teammateRevives = d.teamRevives || 0;       // Valkyrie: revive downed teammates N times
+      p.hades = !!d.hades;                          // Hades: ability mode (N) + Cerberus, etc.
+      if (d.hades) { p.classDmgMult = 10; p.autoShoot = false; }   // 10× damage, no auto-shoot
       if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; p.skin = 'mage'; }  // Mage: arcane scepter + wizard skin
       p.isVampire = !!d.vampire;
       p.isKawaii = !!d.kawaii;

@@ -392,7 +392,7 @@
   // each other walk around. The first player claims the hub id (becomes host and
   // relays poses); the rest connect as clients. If the host leaves, a client claims it.
   const HUB_ID = 'wotf-hub-1';
-  net.hub = { on: false, role: null, peer: null, conns: [], remote: {}, scene: null, me: null, acc: 0, getPose: null, getName: null, getSkin: null, myBox: -1, hosting: false, onGo: null };
+  net.hub = { on: false, role: null, peer: null, conns: [], remote: {}, scene: null, me: null, acc: 0, getPose: null, getName: null, getSkin: null, myBox: -1, hosting: false, onGo: null, onGift: null };
 
   function hubAvatar(id) {
     const h = net.hub, r = h.remote[id]; if (!r) return;
@@ -435,6 +435,9 @@
           } else if (m.t === 'go') {
             if (h.onGo) h.onGo(m);                                                  // a party is starting — the host may be in it too
             for (const c of h.conns) { if (c !== conn && c.open) c.send(m); }       // relay the room code to the rest
+          } else if (m.t === 'gift') {
+            if (m.to === 'HOST' || m.to === h.me) { if (h.onGift) h.onGift(m.cls); }   // gift is for the host
+            else { for (const c of h.conns) { if (c.peer === m.to && c.open) c.send(m); } }   // relay the gift to its target client
           }
         });
         conn.on('close', () => { h.conns = h.conns.filter((c) => c !== conn); hubRemove(conn.peer); for (const c of h.conns) { if (c.open) c.send({ t: 'bye', id: conn.peer }); } });
@@ -447,7 +450,7 @@
       peer.on('open', (myid) => {
         h.me = myid;
         const conn = peer.connect(HUB_ID, { reliable: true }); h.conns = [conn];
-        conn.on('data', (m) => { if (m.t === 'hp') hubSet(m.id, m); else if (m.t === 'bye') hubRemove(m.id); else if (m.t === 'go') { if (h.onGo) h.onGo(m); } });
+        conn.on('data', (m) => { if (m.t === 'hp') hubSet(m.id, m); else if (m.t === 'bye') hubRemove(m.id); else if (m.t === 'go') { if (h.onGo) h.onGo(m); } else if (m.t === 'gift') { if (h.onGift) h.onGift(m.cls); } });
         conn.on('close', () => { if (!h.on) return; for (const id in h.remote) hubRemove(id); h.conns = []; setTimeout(tryHost, 200 + Math.floor(Math.random() * 500)); });   // host vanished -> race to claim the hub
       });
       peer.on('error', () => {});
@@ -482,6 +485,24 @@
     const msg = Object.assign({ t: 'go' }, payload);
     if (h.role === 'host') { if (h.onGo) h.onGo(msg); for (const c of h.conns) { if (c.open) c.send(msg); } }
     else { const c = h.conns[0]; if (c && c.open) c.send(msg); }
+  };
+  // Everyone else currently in the public lobby (self NOT included): [{ id, name }].
+  net.hubPeers = function () {
+    const h = net.hub, out = [];
+    for (const id in h.remote) { const r = h.remote[id]; if (r) out.push({ id, name: (r.name || 'Player') }); }
+    return out;
+  };
+  // Gift: send a class-unlock to one lobby peer (host relays it to the target). Returns true if sent.
+  net.hubGift = function (toId, clsId) {
+    const h = net.hub; if (!h.on || !toId) return false;
+    const msg = { t: 'gift', to: toId, cls: clsId, from: h.me };
+    if (h.role === 'host') {
+      if (toId === 'HOST' || toId === h.me) { if (h.onGift) h.onGift(clsId); return true; }
+      for (const c of h.conns) { if (c.peer === toId && c.open) { c.send(msg); return true; } }
+      return false;
+    }
+    const c = h.conns[0]; if (c && c.open) { c.send(msg); return true; }   // client -> host relays to the target
+    return false;
   };
   // Who else is standing in box `idx`? Returns { count, names, hosted } (self NOT included).
   net.hubBoxInfo = function (idx) {

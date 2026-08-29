@@ -1495,6 +1495,8 @@
 
       // bodyguards orbit/protect the boss until the player gets close to it
       let aimX = tgt.pos.x, aimZ = tgt.pos.z, orbiting = false;
+      // Hades' Helm of Darkness: can't see an invisible player — wander instead
+      if (W.player && W.player.invisible && tgt.pos === W.player.pos) { orbiting = true; aimX = g.position.x + Math.cos(e.t * 0.6 + e.id) * 4; aimZ = g.position.z + Math.sin(e.t * 0.6 + e.id) * 4; }
       if (e.guard) {
         if (!e.guard.alive) e.guard = null;
         else {

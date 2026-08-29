@@ -12,7 +12,7 @@
      'banner', 'flash', 'startOverlay', 'pauseOverlay', 'deadOverlay', 'deadStats',
      'craftPanel', 'craftWood', 'crow3', 'crow6', 'crow7', 'axeLv', 'axeCost', 'keyHelp',
      'weaponIc', 'slotShell', 'shellNum',
-     'invPanel', 'invWood', 'invBerries', 'invBandaids', 'invWater', 'invAxe', 'invShells', 'invSaplings', 'invRawMeat', 'invCookedMeat',
+     'invPanel', 'invWood', 'invBerries', 'invBandaids', 'invWater', 'invAxe', 'invShells', 'invSaplings', 'invRawMeat', 'invCookedMeat', 'invChips',
      'invSwordSlot', 'invArmorSlot', 'invShieldSlot', 'invShotgunSlot',
      'invKatanaSlot', 'invScytheSlot', 'invDeagleSlot', 'invRifleSlot',
      'sleepOverlay', 'sleepCount', 'sleepWait', 'buildHint', 'buildHintName', 'minimap',
@@ -167,6 +167,7 @@
     if (els.invSaplings) els.invSaplings.textContent = p.saplings || 0;
     if (els.invRawMeat) els.invRawMeat.textContent = p.wolfMeat || 0;
     if (els.invCookedMeat) els.invCookedMeat.textContent = p.cookedMeat || 0;
+    if (els.invChips) els.invChips.textContent = p.chips || 0;
     // only show what you actually have — hide empty/unowned slots entirely
     const show = (el, ok) => { const s = el && el.closest && el.closest('.islot'); if (s) s.style.display = ok ? '' : 'none'; };
     show(els.invAxe, !!p.hasAxe);
@@ -177,6 +178,7 @@
     show(els.invSaplings, (p.saplings || 0) > 0);
     show(els.invRawMeat, (p.wolfMeat || 0) > 0);
     show(els.invCookedMeat, (p.cookedMeat || 0) > 0);
+    show(els.invChips, (p.chips || 0) > 0);
     const gear = (slot, ok) => { if (slot) { slot.style.display = ok ? '' : 'none'; if (ok) slot.classList.remove('empty'); } };
     gear(els.invSwordSlot, p.hasSword);
     gear(els.invArmorSlot, p.hasArmor);

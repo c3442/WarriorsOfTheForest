@@ -28,10 +28,11 @@
   let bandit = null, banditPos = null, banditBaseY = 0;   // the friendly "Update Keeper" in the UPDATES house
   let nearBandit = false, updatesOpen = false, updatesPanel = null, fPrompt = null;  // his versions menu (press F)
   let wolf = null, wolfPos = null, wolfBaseY = 0, nearWolf = false, classesOpen = false, classesPanel = null;  // CLASSES house wolf shop (press F)
+  let giftOpen = false, giftPanel = null, giftPick = null, giftPickName = '', giftRefreshT = 0;   // 🎁 gift a class to a lobby player (press T at the CLASSES house)
   let scholar = null, scholarPos = null, scholarBaseY = 0, nearScholar = false, chaptersOpen = false, chaptersPanel = null;  // CHAPTER house — read the story (press F)
   let were = null, werePos = null, wereBaseY = 0, nearWere = false, talentsOpen = false, talentsPanel = null, talentsView = null;  // TALENTS house — the Talented Werewolf (press F)
   // a class's power rating shown as gold ★ (filled) out of 5
-  const classStars = (d) => { const n = Math.max(0, Math.min(5, (d && d.stars) || 0)); return '<span style="color:#ffd24a;">' + '★'.repeat(n) + '</span><span style="color:#3f5266;">' + '★'.repeat(5 - n) + '</span>'; };
+  const classStars = (d) => { if (d && d.divine) return '<span style="color:#c9a8ff;font-weight:bold;letter-spacing:1px;">✦ DIVINE ✦</span>'; const n = Math.max(0, Math.min(5, (d && d.stars) || 0)); return '<span style="color:#ffd24a;">' + '★'.repeat(n) + '</span><span style="color:#3f5266;">' + '★'.repeat(5 - n) + '</span>'; };
   let vy = 0;                                     // vertical velocity for jumping in the lobby
   const EYE = 1.7;
   let yaw = 0, pitch = -0.08;
@@ -475,6 +476,83 @@
   function closeClasses() {
     classesOpen = false;
     if (classesPanel) classesPanel.style.display = 'none';
+    if (hint) hint.style.display = '';
+  }
+
+  // --- 🎁 GIFTING: press T at the CLASSES house to gift a class to a lobby player ---
+  // Build the deduped recipient list: identical names get a "2", "3"… suffix.
+  function giftRecipients() {
+    const peers = (W.net && W.net.hubPeers) ? W.net.hubPeers() : [];
+    const seen = {};
+    return peers.map((p) => {
+      const base = (p.name || 'Player');
+      seen[base] = (seen[base] || 0) + 1;
+      return { id: p.id, label: seen[base] > 1 ? base + seen[base] : base };
+    });
+  }
+  function makeGiftPanel() {
+    const p = document.createElement('div');
+    p.id = 'lobbyGift';
+    p.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;display:none;width:min(520px,94vw);max-height:88vh;overflow:auto;' +
+      'background:rgba(20,14,26,.97);border:2px solid #c08adf;border-radius:14px;padding:18px 20px;' +
+      "font-family:'Trebuchet MS',sans-serif;color:#f2e8fb;box-shadow:0 16px 50px rgba(0,0,0,.6);backdrop-filter:blur(3px);";
+    document.body.appendChild(p);
+    return p;
+  }
+  function refreshGift() {
+    if (!giftPanel || !W.classes) return;
+    const K = W.classes, coins = K.coins();
+    const recips = giftRecipients();
+    if (giftPick && !recips.some((r) => r.id === giftPick)) { giftPick = null; giftPickName = ''; }   // chosen player left
+    // recipient chips
+    let who = recips.length
+      ? recips.map((r) => '<button data-gwho="' + r.id + '" style="background:' + (giftPick === r.id ? '#7a3ea8' : 'rgba(255,255,255,.09)') + ';border:1px solid ' + (giftPick === r.id ? '#e0b8ff' : '#5a4a6a') + ';color:#fff;border-radius:8px;padding:6px 11px;margin:3px;font:bold 13px sans-serif;cursor:pointer;">🧍 ' + r.label + '</button>').join('')
+      : '<div style="color:#b9a6cc;font-size:12px;padding:6px 0;">Nobody else is in the lobby right now — gifting needs another player here.</div>';
+    // class list
+    let rows = '';
+    K.ORDER.forEach((id) => {
+      const d = K.DEFS[id]; if (!d || d.hidden) return;
+      const afford = coins >= d.cost;
+      rows += '<div style="display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.3);border:1px solid #3a2f4a;border-radius:9px;padding:8px 10px;margin-bottom:7px;">' +
+        '<div style="font-size:24px;width:32px;text-align:center;">' + d.emoji + '</div>' +
+        '<div style="flex:1;"><div style="font-size:14px;font-weight:bold;color:#e7d4ff;">' + d.name + '</div>' +
+        '<div style="font-size:11px;color:#b6a6cc;">🪙 ' + d.cost + ' — you pay this to gift it</div></div>' +
+        '<button data-gift="' + id + '" ' + (afford ? '' : 'disabled') + ' style="background:' + (afford ? '#8a3fc0' : '#3a3340') + ';border:2px solid ' + (afford ? '#d9a8ff' : '#5a5060') + ';color:' + (afford ? '#fff' : '#9a8faa') + ';font:bold 13px sans-serif;border-radius:8px;padding:8px 13px;cursor:' + (afford ? 'pointer' : 'not-allowed') + ';">🎁 Gift</button>' +
+      '</div>';
+    });
+    giftPanel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+      '<div style="font-size:18px;font-weight:bold;letter-spacing:1px;color:#d9a8ff;">🎁 GIFT A CLASS</div>' +
+      '<div style="font-size:14px;font-weight:bold;color:#ffd873;">🪙 ' + coins + '</div></div>' +
+      '<div style="font-size:12px;color:#c6b4da;margin-bottom:8px;">Pick a player, then gift them a class — you pay its price.' + (giftPick ? ' Gifting to <b style="color:#fff">' + giftPickName + '</b>.' : '') + '</div>' +
+      '<div style="margin-bottom:12px;">' + who + '</div>' + rows +
+      '<div style="font-size:11px;color:#9d8ab6;text-align:center;margin-top:4px;">press <b style="background:#2e2338;border:1px solid #4d3d60;border-radius:4px;padding:0 5px;">T</b> / <b style="background:#2e2338;border:1px solid #4d3d60;border-radius:4px;padding:0 5px;">Esc</b> to close</div>';
+    giftPanel.querySelectorAll('button[data-gwho]').forEach((b) => { b.onclick = () => { giftPick = b.dataset.gwho; const r = recips.find((x) => x.id === giftPick); giftPickName = r ? r.label : ''; refreshGift(); }; });
+    giftPanel.querySelectorAll('button[data-gift]').forEach((b) => { b.onclick = () => doGift(b.dataset.gift); });
+  }
+  function doGift(clsId) {
+    const K = W.classes, d = K.DEFS[clsId]; if (!d) return;
+    if (!giftPick) { toast('🎁 Pick a player to gift to first'); return; }
+    const coins = K.coins();
+    if (coins < d.cost) { toast('Need ' + (d.cost - coins) + ' more 🪙 to gift ' + d.name); return; }
+    if (!(W.net && W.net.hubGift) || !W.net.hubGift(giftPick, clsId)) { toast('🎁 Gift failed — that player left'); refreshGift(); return; }
+    K.setCoins(coins - d.cost);   // you spend the same amount
+    if (W.sfx && W.sfx.coin) W.sfx.coin();
+    toast('🎁 Gifted ' + d.emoji + ' ' + d.name + ' to ' + giftPickName + '! (−' + d.cost + ' 🪙)');
+    refreshGift();
+  }
+  function openGift() {
+    if (!confirmed) { toast('Customise your hero first'); return; }
+    if (!giftPanel) giftPanel = makeGiftPanel();
+    if (classesOpen) closeClasses();
+    refreshGift();
+    giftOpen = true; giftPanel.style.display = 'block';
+    if (fPrompt) fPrompt.style.display = 'none';
+    if (hint) hint.style.display = 'none';
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  function closeGift() {
+    giftOpen = false;
+    if (giftPanel) giftPanel.style.display = 'none';
     if (hint) hint.style.display = '';
   }
 
@@ -945,8 +1023,17 @@
         getName: () => { const ni = document.getElementById('nameInput'); return ((ni && ni.value.trim()) || (W.net && W.net.myName) || 'Player').slice(0, 12); },
         getSkin: () => { const c = W.classes && W.classes.selected(); return (c && c !== 'villager') ? c : ((W.player && W.player.skin) || 'boy'); },
       });
-      if (W.net.hub) W.net.hub.onGo = onHubGo;   // receive party-start signals from the box host
+      if (W.net.hub) { W.net.hub.onGo = onHubGo; W.net.hub.onGift = onGiftReceived; }   // party-start signals + incoming class gifts
     } catch (e) {}
+  }
+  // someone in the lobby gifted me a class — unlock it for free
+  function onGiftReceived(clsId) {
+    if (!W.classes || !W.classes.DEFS[clsId]) return;
+    W.classes.grant(clsId);
+    const d = W.classes.DEFS[clsId];
+    if (W.sfx && W.sfx.levelup) W.sfx.levelup();
+    toast('🎁 You were gifted the ' + d.emoji + ' ' + d.name + ' class!');
+    if (classesOpen) refreshClasses();
   }
 
   function step() {
@@ -954,6 +1041,7 @@
     raf = requestAnimationFrame(step);
     tphase += 0.02;
     if (W.net && W.net.hubTick) W.net.hubTick(1 / 60);   // sync + render other lobby players
+    if (giftOpen) { giftRefreshT += 1 / 60; if (giftRefreshT >= 0.6) { giftRefreshT = 0; refreshGift(); } }   // live recipient list (players who left drop off)
     if (partyRunning) {
       updateTimerUI();
       const bi = (W.net && W.net.hubBoxInfo) ? W.net.hubBoxInfo(myBox) : { count: 0 };
@@ -964,7 +1052,7 @@
       const info = (W.net && W.net.hubBoxInfo) ? W.net.hubBoxInfo(myBox) : null;
       if (info && info.hosted) { partyRunning = false; updateTimerUI(); enterJoinWait(info); }
     }
-    if (!menuOpen && !updatesOpen && !classesOpen && !chaptersOpen && !talentsOpen && !countOpen && !lockedIn) {
+    if (!menuOpen && !updatesOpen && !classesOpen && !giftOpen && !chaptersOpen && !talentsOpen && !countOpen && !lockedIn) {
       // arrow keys turn/look — works with NO mouse lock needed
       const LK = 2.0 / 60;
       if (keys.ArrowLeft) yaw += LK; if (keys.ArrowRight) yaw -= LK;
@@ -1019,10 +1107,10 @@
     }
     // shared [F] prompt — shows for whichever NPC you're standing beside
     if (fPrompt) {
-      const show = (nearBandit && !updatesOpen) || (nearWolf && !classesOpen) || (nearScholar && !chaptersOpen) || (nearWere && !talentsOpen);
+      const show = (nearBandit && !updatesOpen) || (nearWolf && !classesOpen && !giftOpen) || (nearScholar && !chaptersOpen) || (nearWere && !talentsOpen);
       fPrompt.style.display = show ? 'block' : 'none';
       if (show) fPrompt.innerHTML = nearWolf
-        ? 'Press <b style="background:#22303f;border:1px solid #8fbfff;border-radius:5px;padding:0 7px;">F</b> to open the 🐺 <b>Class Wolf</b> shop'
+        ? 'Press <b style="background:#22303f;border:1px solid #8fbfff;border-radius:5px;padding:0 7px;">F</b> for the 🐺 <b>Class Wolf</b> shop · <b style="background:#2e2338;border:1px solid #c08adf;border-radius:5px;padding:0 7px;">T</b> to 🎁 <b>gift</b> a class'
         : nearWere
         ? 'Press <b style="background:#2a2418;border:1px solid #ffce6a;border-radius:5px;padding:0 7px;">F</b> to learn a <b>Talent</b> from the 🐺 Werewolf'
         : nearScholar
@@ -1031,7 +1119,7 @@
     }
     // stand on / climb the ramps + decks, with jumping (Space) and gravity
     const floorY = lobbyStand(pos.x, pos.z, pos.y - EYE) + EYE;
-    if (keys.Space && !menuOpen && !updatesOpen && !classesOpen && !lockedIn && pos.y <= floorY + 0.06 && vy <= 0.01) { vy = 7.4; if (W.sfx && W.sfx.jump) W.sfx.jump(); }   // hop when grounded
+    if (keys.Space && !menuOpen && !updatesOpen && !classesOpen && !giftOpen && !lockedIn && pos.y <= floorY + 0.06 && vy <= 0.01) { vy = 7.4; if (W.sfx && W.sfx.jump) W.sfx.jump(); }   // hop when grounded
     vy -= 24 / 60;                           // gravity (fixed ~60fps step)
     pos.y += vy / 60;
     if (pos.y <= floorY) { pos.y = floorY; vy = 0; }   // land, or ride ramps/decks up
@@ -1053,6 +1141,10 @@
     if (countOpen && /^Digit[1-5]$/.test(e.code)) { e.stopImmediatePropagation(); pickCount(+e.code.slice(5)); return; }   // pick player count
     if (e.code === 'KeyJ' && lockedIn) { e.stopImmediatePropagation(); leaveParty(); return; }                            // J = leave the party / box
     if (countOpen && (e.code === 'Escape' || e.code === 'KeyB')) { e.stopImmediatePropagation(); leaveParty(); return; }
+    if (e.code === 'KeyT' && !menuOpen && (giftOpen || nearWolf || classesOpen)) {   // 🎁 T at the CLASSES house = gift a class to a lobby player
+      e.stopImmediatePropagation(); if (giftOpen) closeGift(); else openGift(); return;
+    }
+    if ((e.code === 'Escape' || e.code === 'KeyB') && giftOpen) { e.stopImmediatePropagation(); closeGift(); return; }
     if (e.code === 'KeyF' && !menuOpen) {                       // talk to the Update Keeper / Class Wolf / Lorekeeper
       if (updatesOpen) { e.stopImmediatePropagation(); closeUpdates(); }
       else if (classesOpen) { e.stopImmediatePropagation(); closeClasses(); }
@@ -1070,7 +1162,7 @@
     else if (e.code === 'Enter' && !menuOpen && !updatesOpen && !classesOpen && !countOpen && partyRunning) { beginParty(); }   // start now (skip the countdown)
   };
   const onUp = (e) => { keys[e.code] = false; };
-  const onCanvasDown = () => { if (started || menuOpen || updatesOpen || classesOpen) return; if (document.pointerLockElement == null && canvas.requestPointerLock) canvas.requestPointerLock(); };
+  const onCanvasDown = () => { if (started || menuOpen || updatesOpen || classesOpen || giftOpen) return; if (document.pointerLockElement == null && canvas.requestPointerLock) canvas.requestPointerLock(); };
 
   function addControls() {
     document.addEventListener('mousemove', onMove);
@@ -1099,6 +1191,7 @@
       if (countEl) countEl.remove();
       if (updatesPanel) updatesPanel.remove();
       if (classesPanel) classesPanel.remove();
+      if (giftPanel) giftPanel.remove();
       if (chaptersPanel) chaptersPanel.remove();
       if (talentsPanel) talentsPanel.remove();
       if (partyBar) partyBar.remove();

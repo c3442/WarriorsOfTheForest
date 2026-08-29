@@ -25,7 +25,7 @@
     hasShotgun: false, shells: 0,
     hasRifle: false, rounds: 0,                                                // rifle is a rare 5% chest find
     hasDeagle: false, deagleRounds: 0,                                         // Desert Eagle — from your starter box (7 rounds, 150 dmg)
-    hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0,                 // you start bare-fisted; wolfMeat = raw (cook it), cookedMeat = edible
+    hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0, chips: 0,       // wolfMeat = raw (cook it), cookedMeat = edible, chips = snack (+20 hunger)
     hasBow: false, arrowCount: 0, bowColor: 0x7a4a24, arrowColor: 0xe6c54a,   // bow is chest-only; arrows are limited ammo
     saplings: 0,
     berries: 0, berryMax: 5,
@@ -106,6 +106,9 @@
           (player.playerClass === 'king' || player.playerClass === 'president')) {
         if (player.mountGuardOnHorse && player.mountGuardOnHorse()) { e.stopImmediatePropagation(); return; }
       }
+      // Hades: N arms ability mode; then 1/2/3 unleash the abilities
+      if (player.hades && e.code === 'KeyN' && !e.repeat && !player.buildOpen && !player.craftOpen) { player.toggleHadesAbilities(); e.stopImmediatePropagation(); return; }
+      if (player.hades && player.hadesArmed && !player.craftOpen && !player.buildOpen && /^Digit[123]$/.test(e.code)) { player.hadesCast(+e.code.slice(5)); e.stopImmediatePropagation(); return; }
       if (e.code === 'KeyT' && player.active) W.critters.tryTame(player.pos);
       if (e.code === 'KeyJ') { if (!(W.sack && W.sack.pocketLookedAt && W.sack.pocketLookedAt())) W.hud.showKeyHelp(true); }   // pocket the item you're eyeing, else show controls
       if (e.code === 'KeyI') player.toggleInventory();
@@ -620,7 +623,7 @@
   // then each weapon you actually own fills 2, 3, 4… in order (nothing lands on
   // slot 6/8 while earlier slots sit empty).
   function packedHotbar() {
-    const list = [SACK];
+    const list = [];   // sack removed — open the bag with I instead
     for (const w of WEAPONS) if (player[OWN_FLAG[w.key]]) list.push(w);
     return list;
   }
@@ -749,9 +752,9 @@
       const head = Math.abs(hits[0].point.y - headY) < 0.45;          // struck the head
       let dmg;
       if (player.currentWeapon === 'blade') {
-        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * (player.headMult || 1) * (player.teamMult || 1));   // holy blade: body = attackDmg, 2× on a headshot (Paladin 50/100, Valkyrie 500/1000)
+        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1));   // holy blade: body = attackDmg, 2× on a headshot (Paladin 50/100, Valkyrie 500/1000)
       } else {
-        dmg = player.attackDmg * (player.headMult || 1) * (player.teamMult || 1);
+        dmg = player.attackDmg * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
         if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
         if (head) dmg = Math.round(dmg * (player.currentWeapon === 'blade' ? 2 : 2.2));   // blade: clean 2× headshot
       }
@@ -763,6 +766,8 @@
       }
       // Vampire lifesteal: heal for the damage dealt (2x at night)
       if (player.isVampire) { player.health = Math.min(player.maxHealth, player.health + dmg * ((W.world.isNight && W.world.isNight()) ? 5 : 1)); }
+      if (player.wrathT > 0) player.health = Math.min(player.maxHealth, player.health + dmg * (player.wrathMult || 1));   // Hades Wrath lifesteal
+      if (player.invisible) player.invisible = false;   // dealing damage breaks stealth
       player.popDamage(root.position, dmg, head);
       if (W.sfx) { if (head) W.sfx.headshot(); else if (player.currentWeapon === 'mace' && W.sfx.maceHit) W.sfx.maceHit(); else W.sfx.hit(); }
       if (head) { W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
@@ -941,9 +946,11 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        const dmg = (head ? 150 : 50) * (player.headMult || 1) * (player.teamMult || 1);
+        const dmg = (head ? 150 : 50) * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
+        if (player.wrathT > 0) player.health = Math.min(player.maxHealth, player.health + dmg * (player.wrathMult || 1));   // Hades Wrath lifesteal
+        if (player.invisible) player.invisible = false;   // dealing damage breaks stealth
         player.popDamage(root.position, dmg, head);
         if (head) { if (W.hud) W.hud.toast('🔮 ARCANE HEADSHOT! ' + dmg); onHeadshot(); }
       } else if (root && root.userData.type === 'villager') { hitVillager(root, 50); }
@@ -1135,6 +1142,7 @@
       player.attackDmg = (player.attackDmg || 120) + 4;          // war-god rage: stronger strikes
       if (player.spawnSpartan) player.spawnSpartan();            // +1 Spartan (capped)
     }
+    if (player.hades) { player.classDmgMult = (player.classDmgMult || 10) + 0.5; player.attackDmg = (player.attackDmg || 500) + 20; }   // Hades grows stronger per kill
     // Hunter: every 5 wolves killed rallies another alpha wolf to the pack
     if (player.isHunter && kind === 'wolf') {
       player._wolfKills = (player._wolfKills || 0) + 1;
@@ -1201,6 +1209,17 @@
     return g;
   }
   player.spawnStarterBox = function (name) {
+    // No more crates — you simply START with your kit: an axe, 5 cooked meat, and 4 chips.
+    if (player.starterBox && player.starterBox.group) player.scene.remove(player.starterBox.group);
+    player.hasAxe = true;
+    player.cookedMeat = (player.cookedMeat || 0) + 5;
+    player.chips = (player.chips || 0) + 4;                   // 4 chips, 20 hunger each (eat with E)
+    equipWeapon('axe');
+    player.starterBox = { opened: true };                    // mark done so the F-prompt never shows
+    if (W.hud) { W.hud.banner('🎒 STARTER KIT', 'Axe · 5 Cooked Meat · 4 Chips', '#ffd873'); W.hud.toast('🪓 Axe  ·  🍖 x5 cooked meat  ·  🍟 x4 chips (E to eat)'); }
+    return;
+  };
+  player._legacyStarterBox = function (name) {
     if (player.starterBox && player.starterBox.group) player.scene.remove(player.starterBox.group);
     const nm = (name || 'You').toString().slice(0, 12);
     const dir = new THREE.Vector3(); player.camera.getWorldDirection(dir); dir.y = 0;
@@ -1308,7 +1327,12 @@
       if (d < bestD) { bestD = d; best = b; }
     }
     if (!best) {
-      if (player.cookedMeat > 0) {                         // eat COOKED meat from your pack (raw won't feed you)
+      if (player.chips > 0) {                              // munch a chip: +20 hunger
+        player.chips -= 1;
+        player.hunger = U.clamp(player.hunger + 20, 0, 100);
+        if (W.sfx) W.sfx.eat();
+        W.hud.toast('Ate chips 🍟 +20 food (' + player.chips + ' left)');
+      } else if (player.cookedMeat > 0) {                  // eat COOKED meat from your pack (raw won't feed you)
         player.cookedMeat -= 1;
         player.hunger = U.clamp(player.hunger + 40, 0, 100);
         if (W.sfx) W.sfx.eat();
@@ -1776,25 +1800,105 @@
     if (W.hud && W.hud.toast) W.hud.toast(player._flying ? '🪽 Flight ON — Space up · Shift down · B to land' : '🪽 Flight OFF');
   };
 
+  // --- HADES: ability mode (N) + Helm of Darkness / Wrath / Cerberus ----------
+  player.toggleHadesAbilities = function () {
+    if (!player.hades || !player.alive || !player.active) return;
+    player.hadesArmed = !player.hadesArmed;
+    if (W.sfx && (W.sfx.portal || W.sfx.select)) (W.sfx.portal || W.sfx.select)();
+    if (W.hud && W.hud.toast) W.hud.toast(player.hadesArmed ? '💀 ABILITY MODE — press 1 · 2 · 3' : 'Ability mode off');
+  };
+  player.hadesCast = function (n) {
+    if (!player.hades || !player.alive) return;
+    const cd = player._hadesCD || (player._hadesCD = {});
+    if ((cd[n] || 0) > 0) { if (W.hud) W.hud.toast('⏳ Ability ' + n + ' on cooldown (' + Math.ceil(cd[n]) + 's)'); return; }
+    if (n === 1) {
+      if (player.invisible) return;
+      player.invisible = true; player._invisWas = true;
+      if (W.hud && W.hud.banner) W.hud.banner('🌑 HELM OF DARKNESS', 'Invisible & untouchable — until you attack', '#9a5cff');
+      if (W.sfx && W.sfx.whoosh) W.sfx.whoosh();
+    } else if (n === 2) {
+      if (player.wrathT > 0) return;
+      const night = W.world.isNight && W.world.isNight();
+      player.wrathT = 10; player.wrathMult = night ? 2 : 1;
+      if (W.hud && W.hud.banner) W.hud.banner('🩸 WRATH', 'Lifesteal for 10s' + (night ? ' — DOUBLED at night!' : ''), '#c0202a');
+      if (W.sfx && W.sfx.roar) W.sfx.roar();
+    } else if (n === 3) {
+      if (player.cerberus) return;
+      player.spawnCerberus();
+    }
+  };
+  player.breakStealth = function () { if (player.invisible) player.invisible = false; };   // dealing/taking damage reveals Hades
+
+  function makeCerberus() {
+    const g = new THREE.Group();
+    const fur = new THREE.MeshStandardMaterial({ color: 0x201a24, roughness: 1, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x120e15, roughness: 1, flatShading: true });
+    const eye = new THREE.MeshStandardMaterial({ color: 0xff3010, emissive: 0xff2000, emissiveIntensity: 1.6, roughness: 0.4 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.2), fur); body.position.y = 1.1; body.castShadow = true; g.add(body);
+    for (const [lx, lz] of [[-0.4, 0.8], [0.4, 0.8], [-0.4, -0.8], [0.4, -0.8]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.1, 0.28), dark); leg.position.set(lx, 0.55, lz); leg.castShadow = true; g.add(leg); }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.9), fur); tail.position.set(0, 1.3, -1.3); tail.rotation.x = 0.6; g.add(tail);
+    for (const hx of [-0.42, 0, 0.42]) {   // three heads
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), fur); head.position.set(hx, 1.55, 1.25); head.castShadow = true; g.add(head);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.4), dark); snout.position.set(hx, 1.44, 1.6); g.add(snout);
+      for (const sx of [-0.13, 0.13]) { const ey = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), eye); ey.position.set(hx + sx, 1.62, 1.55); g.add(ey); }
+      for (const ex of [-0.2, 0.2]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 4), fur); ear.position.set(hx + ex, 1.9, 1.15); g.add(ear); }
+    }
+    g.scale.setScalar(1.6);
+    return g;
+  }
+  player.spawnCerberus = function () {
+    if (!player.scene || player.cerberus) return;
+    const g = makeCerberus();
+    g.position.set(player.pos.x + 2, W.world.heightAt(player.pos.x, player.pos.z), player.pos.z + 2);
+    player.scene.add(g);
+    player.cerberus = { g, hp: 100000, maxHp: 100000, atk: 0, t: 0, life: 60 };
+    if (W.hud && W.hud.banner) W.hud.banner('🐕‍🦺 CERBERUS RISES', 'The three-headed guardian fights for you — 1 minute!', '#ff6a3a');
+    if (W.sfx && W.sfx.boom) W.sfx.boom();
+  };
+  player.stepCerberus = function (dt) {
+    const c = player.cerberus; if (!c) return;
+    c.t += dt; c.life -= dt; c.atk -= dt;
+    const g = c.g;
+    // expire -> vanish, start the 5-min cooldown
+    if (c.life <= 0 || c.hp <= 0) {
+      if (g.parent) g.parent.remove(g); player.cerberus = null;
+      (player._hadesCD || (player._hadesCD = {}))[3] = 300;
+      if (W.hud && W.hud.toast) W.hud.toast('🐕‍🦺 Cerberus returns to the Underworld (5 min cooldown)');
+      return;
+    }
+    const foes = (W.enemies && W.enemies.list) || [];
+    let tgt = null, bd = 40 * 40;
+    for (const e of foes) { if (!e.alive) continue; const dx = e.group.position.x - g.position.x, dz = e.group.position.z - g.position.z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; tgt = e; } }
+    let tx, tz;
+    if (tgt) { tx = tgt.group.position.x; tz = tgt.group.position.z; } else { tx = player.pos.x + Math.cos(c.t * 0.5) * 3; tz = player.pos.z + Math.sin(c.t * 0.5) * 3; }
+    const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz) || 1;
+    if (d > 2.2) { const sp = 14 * dt; g.position.x += (dx / d) * sp; g.position.z += (dz / d) * sp; g.rotation.y = Math.atan2(dx, dz); }
+    else if (tgt && c.atk <= 0) { c.atk = 0.5; const host = !(W.net && W.net.role === 'client'); if (host && W.enemies.damage) { const killed = W.enemies.damage(tgt.group, 25000, { x: g.position.x, z: g.position.z }); if (killed && player.creditKill) player.creditKill(tgt.group.userData.kind); } if (W.sfx && W.sfx.roar) W.sfx.roar(); }
+    g.position.y = W.world.heightAt(g.position.x, g.position.z);
+  };
+  player.stepHades = function (dt) {
+    if (!player.hades) return;
+    const cd = player._hadesCD || (player._hadesCD = {});
+    for (const k of [1, 2, 3]) if ((cd[k] || 0) > 0) cd[k] = Math.max(0, cd[k] - dt);
+    if (player._invisWas && !player.invisible) { player._invisWas = false; cd[1] = 6; }   // stealth broke -> 6s cd
+    if (player.wrathT > 0) { player.wrathT -= dt; if (player.wrathT <= 0) { player.wrathT = 0; cd[2] = 10; } }   // wrath ended -> 10s cd
+    if (player.cerberus) player.stepCerberus(dt);
+  };
+
   player.takeDamage = function (amount) {
     if (!player.alive || player.downed || player.ghost) return;   // ghosts are invulnerable
+    if (player.invisible) return;   // Hades Helm of Darkness: invulnerable while invisible (only your own attacks break it)
     if (player.sleeping) player.wake(true);     // a hit jolts you awake
     amount *= player.armor;          // wooden armor reduces incoming damage
     player.health -= amount;
+    // Hades is UNKILLABLE at night — health can never fall below 1
+    if (player.hades && player.health < 1 && W.world.isNight && W.world.isNight()) player.health = 1;
     player.lastHurt = player._t;
     W.hud.flashDamage(U.clamp(amount / 14, 0.25, 0.9));
     if (W.sfx) { if (player.health <= 0) W.sfx.die(); else W.sfx.hurt(); }
     if (player.health <= 0) {
       player.health = 0;
-      // Valkyrie: burn a guaranteed free revive
-      if ((player.freeRevives || 0) > 0) {
-        player.freeRevives -= 1;
-        player.health = Math.round((player.maxHealth || 100) * 0.6); player.lastHurt = player._t;
-        if (player._flying) { player._flying = false; }
-        if (W.hud && W.hud.banner) W.hud.banner('🪽 VALKYRIE REVIVE', player.freeRevives + ' free revive' + (player.freeRevives === 1 ? '' : 's') + ' left!', '#8fe6ff');
-        if (W.sfx && W.sfx.revive) W.sfx.revive();
-        return;
-      }
+      if (player._flying) player._flying = false;   // fall out of the sky on death
       // Survivor class: chance to cheat death — spring back up instead of dying
       if ((player.reviveChance || 0) > 0 && Math.random() < player.reviveChance) {
         player.health = Math.round((player.maxHealth || 100) * 0.5);
@@ -2600,6 +2704,16 @@
       }
       if (player.health > player.maxHealth) player.health = player.maxHealth;
     }
+    // Valkyrie: swoop near a downed teammate to revive them — 3 charges (co-op only)
+    if ((player.teammateRevives || 0) > 0 && W.net && W.net.role && W.net.anyDownedNear) {
+      player._reviveCD = (player._reviveCD || 0) - dt;
+      if (player._reviveCD <= 0 && W.net.anyDownedNear(player.pos, 4)) {
+        W.net.sendRevive(); player.teammateRevives -= 1; player._reviveCD = 2;
+        if (W.hud && W.hud.banner) W.hud.banner("🪽 VALKYRIE'S GRACE", 'Revived a teammate! ' + player.teammateRevives + ' revive' + (player.teammateRevives === 1 ? '' : 's') + ' left', '#8fe6ff');
+        if (W.sfx && W.sfx.revive) W.sfx.revive();
+      }
+    }
+    if (player.hades) player.stepHades(dt);   // Hades ability timers + Cerberus
     // Team Play talent: +25% damage per teammate on your co-op squad
     if (player.teamPlay) {
       const team = 1 + ((W.net && W.net.remote) ? Object.keys(W.net.remote).length : 0);
@@ -2937,7 +3051,7 @@
       sleeping: false, sleepT: 0, hugStuffie: null, building: null, invOpen: false,
       sitting: false, _seat: null, _seatHint: false,
       hasShotgun: false, shells: 0, hasRifle: false, rounds: 0, hasBow: false, arrowCount: 0, saplings: 0,
-      hasDeagle: false, deagleRounds: 0, hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0,
+      hasDeagle: false, deagleRounds: 0, hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0, chips: 0,
       health: 100, stamina: 100, hunger: 100, thirst: 100,
       bottle: 5, bottleMax: 5, berries: 0, wood: START_WOOD, kills: 0, banditKills: 0, treelingCoins: 0, vy: 0,
       attackDmg: 2, attackRange: 4.0, armor: 1.0, axeLevel: 0, hasArmor: false, hasSword: false, hasKatana: false, hasMace: false, hasShield: false, currentWeapon: 'fists',

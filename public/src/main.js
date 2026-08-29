@@ -241,9 +241,11 @@
       if (role === 'client') {
         W.enemies.applySnapshot(W.net.enemySnap, dt);
       } else {
-        const targets = role === 'host'
+        let targets = role === 'host'
           ? W.net.hostTargets()
           : [{ pos: W.player.pos, onBite: (dmg) => W.player.takeDamage(dmg) }];
+        // Hades' Cerberus taunts every foe — it takes all the hits for you
+        if (W.player.cerberus) targets = [{ pos: W.player.cerberus.g.position, onBite: (dmg) => { W.player.cerberus.hp -= dmg; } }];
         W.enemies.update(dt, night, day, targets);
       }
       W.critters.update(dt, W.player.pos, night);
