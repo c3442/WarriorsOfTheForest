@@ -83,7 +83,7 @@
       medic: true, spawnHealth: 50, noAxe: true, startBandaids: 2, dmgMult: 0.5,
     },
     valkyrie: {
-      id: 'valkyrie', stars: 5, name: 'Valkyrie', emoji: '🪽', cost: 2500,
+      id: 'valkyrie', stars: 4, name: 'Valkyrie', emoji: '🪽', cost: 2500,
       blurb: 'A winged shieldmaiden — takes flight, cheats death three times, and cleaves foes with a mighty Valkyrie blade.',
       perks: ['🪽 Press B to fly (low altitude)', '✨ Revive downed teammates 3× (co-op — swoop near them)', '❤️ 2,500 health', '⚔️ Valkyrie Blade — 500 body · 1,000 head'],
       spawnHealth: 2500, blade: true, attackDmg: 500, canFly: true, teamRevives: 3,
@@ -136,7 +136,22 @@
         '🐕‍🦺 [3] CERBERUS — a 100,000-HP three-headed guardian: tanks every hit, 25,000 dmg/strike, 1 min (5 min cd)',
         '⌨️ Cooldowns start when the ability ends',
       ],
-      spawnHealth: 100000, speedMult: 5, scepter: true, hades: true, attackDmg: 500,
+      spawnHealth: 100000, speedMult: 5, scepter: true, hades: true, attackDmg: 500, dmgMult: 10,
+    },
+    lubu: {
+      id: 'lubu', divine: true, stars: 5, name: 'Lü Bu', emoji: '🐎', cost: 10000,
+      blurb: 'The mightiest warrior under heaven — DIVINE rank. Rides the Red Hare, sweeps foes with the Sky Piercer halberd. Press N to arm abilities, then 1 / 2.',
+      perks: [
+        '🌌 Sky Piercer halberd — devastating polearm (2× on a headshot)',
+        '🏹 War Bow — 500 body · 5,000 headshot',
+        '🐎 Red Hare gallops with you & kicks foes — ride at 10× speed (press H to drop to 2×)',
+        '🌀 [1] Sweep — whirl the halberd: 2,000 dmg/sec to all nearby foes for 15s',
+        '💪 [2] Unrivaled Strength — 10× melee damage & guns fire 80% faster for 10s (30s cd)',
+        '🩸 +20 bow damage while below 25% HP',
+        '🛡️ 30% defence · ⚡ +25% attack speed',
+      ],
+      spawnHealth: 8000, halberd: true, attackDmg: 350, bowBody: 500, bowHead: 5000,
+      redHare: true, lubu: true, rideSpeed: 10, defence: 0.30, atkSpeed: 1.25,
     },
     lumberjack: {
       id: 'lumberjack', stars: 3, name: 'Lumberjack', emoji: '🪓', cost: 250,
@@ -145,7 +160,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['hades', 'soldier', 'paladin', 'medic', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['hades', 'lubu', 'soldier', 'paladin', 'medic', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -185,7 +200,7 @@
   // the weapon a class starts holding (used to pick the primary slot's weapon)
   function classWeapon(id) {
     const d = DEFS[id]; if (!d) return null;
-    if (d.scepter) return 'scepter'; if (d.scythe) return 'scythe'; if (d.blade) return 'blade';
+    if (d.halberd) return 'halberd'; if (d.scepter) return 'scepter'; if (d.scythe) return 'scythe'; if (d.blade) return 'blade';
     if (d.mace) return 'mace'; if (d.katana) return 'katana'; if (d.kawaii) return 'bow';
     if (d.rifle && !d.hunterPets) return 'rifle'; if (d.deagle) return 'deagle'; if (d.axe) return 'axe';
     return null;
@@ -259,6 +274,7 @@
     // Try to buy a class. Returns {ok, reason, need}.
     buy(id) {
       const d = DEFS[id]; if (!d) return { ok: false, reason: 'unknown' };
+      if (!secretOk(id)) return { ok: false, reason: 'locked' };   // never buy/persist a secret class for a non-matching name
       if (classes.owned(id)) { classes.select(id); return { ok: true, already: true }; }
       const c = classes.coins();
       if (c < d.cost) return { ok: false, reason: 'poor', need: d.cost - c };
@@ -288,10 +304,18 @@
       if (d.mace) { p.hasMace = true; p.currentWeapon = 'mace'; }        // Juggernaut: starts with a spiked mace
       if (d.scythe) { p.hasScythe = true; p.currentWeapon = 'scythe'; }  // Vampire: soul-reaping scythe
       if (d.blade) { p.hasBlade = true; p.currentWeapon = 'blade'; }     // Paladin / Valkyrie: blade
+      p.lubu = !!d.lubu;                            // Lü Bu: ability mode (N) + Red Hare + Sky Piercer
+      if (d.halberd) { p.hasHalberd = true; p.currentWeapon = 'halberd'; }   // Lü Bu: Sky Piercer halberd
+      if (d.lubu) {                                  // Lü Bu also carries the War Bow (500 body / 5,000 head)
+        p.hasBow = true; p.arrowCount = 999999; p.bowBodyDmg = d.bowBody || 500; p.bowHeadDmg = d.bowHead || 5000;
+        p.redHare = true; p.rideSpeed = d.rideSpeed || 10; p.lubuRideFast = true; p.speedMult = p.rideSpeed;
+      }
+      if (d.defence) p.defenceReduction = d.defence;   // Lü Bu: 30% incoming-damage reduction
+      if (d.atkSpeed) p.attackSpeedMult = d.atkSpeed;  // Lü Bu: +25% attack speed
       p.canFly = !!d.canFly;                        // Valkyrie: press B to fly
       p.teammateRevives = d.teamRevives || 0;       // Valkyrie: revive downed teammates N times
       p.hades = !!d.hades;                          // Hades: ability mode (N) + Cerberus, etc.
-      if (d.hades) { p.classDmgMult = 10; p.autoShoot = false; }   // 10× damage, no auto-shoot
+      if (d.hades) { p.autoShoot = false; }   // no auto-shoot; the 10× lives in dmgMult so multiclass merges it (upgrade wins)
       if (d.scepter) { p.hasScepter = true; p.currentWeapon = 'scepter'; p.skin = 'mage'; }  // Mage: arcane scepter + wizard skin
       p.isVampire = !!d.vampire;
       p.isKawaii = !!d.kawaii;
