@@ -150,7 +150,7 @@
         '🩸 +20 bow damage while below 25% HP',
         '🛡️ 30% defence · ⚡ +25% attack speed',
       ],
-      spawnHealth: 8000, halberd: true, attackDmg: 350, bowBody: 500, bowHead: 5000,
+      spawnHealth: 10000, halberd: true, attackDmg: 350, bowBody: 500, bowHead: 5000,
       redHare: true, lubu: true, rideSpeed: 10, defence: 0.30, atkSpeed: 1.25,
     },
     lumberjack: {
