@@ -149,9 +149,11 @@
         '💪 [2] Unrivaled Strength — 10× melee damage & guns fire 80% faster for 10s (30s cd)',
         '🩸 +20 bow damage while below 25% HP',
         '🛡️ 30% defence · ⚡ +25% attack speed',
+        '🚩 Leads a RED ARMY — spearmen, crossbow archers & mounted cavalry that fight for you',
+        '🐻 Any warrior who slays 3 bears earns the 呂 banner (bigger, tougher)',
       ],
       spawnHealth: 10000, halberd: true, attackDmg: 350, bowBody: 500, bowHead: 5000,
-      redHare: true, lubu: true, rideSpeed: 10, defence: 0.30, atkSpeed: 1.25,
+      redHare: true, lubu: true, rideSpeed: 10, defence: 0.30, atkSpeed: 1.25, lubuArmy: 60,
     },
     lumberjack: {
       id: 'lumberjack', stars: 3, name: 'Lumberjack', emoji: '🪓', cost: 250,
@@ -310,6 +312,7 @@
         p.hasBow = true; p.arrowCount = 999999; p.bowBodyDmg = d.bowBody || 500; p.bowHeadDmg = d.bowHead || 5000;
         p.redHare = true; p.rideSpeed = d.rideSpeed || 10; p.lubuRideFast = true; p.speedMult = p.rideSpeed;
       }
+      if (d.lubuArmy) p.lubuArmySize = d.lubuArmy;   // Lü Bu's red army: spearmen, crossbow archers & cavalry
       if (d.defence) p.defenceReduction = d.defence;   // Lü Bu: 30% incoming-damage reduction
       if (d.atkSpeed) p.attackSpeedMult = d.atkSpeed;  // Lü Bu: +25% attack speed
       p.canFly = !!d.canFly;                        // Valkyrie: press B to fly

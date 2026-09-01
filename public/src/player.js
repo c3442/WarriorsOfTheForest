@@ -2066,6 +2066,121 @@
     }
     g.position.y = W.world.heightAt(g.position.x, g.position.z);
   };
+  // ===== Lü Bu's RED ARMY — spearmen, crossbow archers & mounted cavalry =====
+  function makeLubuMinion(type) {
+    const g = new THREE.Group();
+    const armor = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.7, metalness: 0.3, flatShading: true });
+    const red = new THREE.MeshStandardMaterial({ color: 0x8f2b24, roughness: 0.9, flatShading: true });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xc9a23a, roughness: 0.5, metalness: 0.5, flatShading: true });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe2b48c, roughness: 1 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 1 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.4, metalness: 0.6, flatShading: true });
+    const cav = type === 'cavalry';
+    const yb = cav ? 1.15 : 0;   // the rider sits up on the horse
+    const legs = [];
+    if (cav) {
+      const hide = new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 1, flatShading: true });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 1.5), hide); body.position.y = 1.05; body.castShadow = true; g.add(body);
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.6, 0.4), hide); neck.position.set(0, 1.4, 0.75); neck.rotation.x = -0.5; g.add(neck);
+      const hh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.6), hide); hh.position.set(0, 1.7, 1.02); hh.rotation.x = 0.3; g.add(hh);
+      for (const lz of [0.55, -0.55]) for (const lx of [-0.22, 0.22]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), hide); leg.position.set(lx, 0.45, lz); leg.castShadow = true; g.add(leg); legs.push(leg); }
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.1), hide); tail.position.set(0, 1.0, -0.82); tail.rotation.x = 0.5; g.add(tail);
+    }
+    for (const sx of [-0.13, 0.13]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.6, 0.18), armor); l.position.set(sx, yb + 0.32, 0); l.castShadow = true; g.add(l); if (!cav) legs.push(l); }
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.32), armor); torso.position.y = yb + 1.0; torso.castShadow = true; g.add(torso);
+    const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.36), red); scarf.position.y = yb + 1.3; g.add(scarf);
+    const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.34), gold); emblem.position.set(0, yb + 1.06, 0.02); g.add(emblem);
+    for (const sx of [-0.32, 0.32]) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.16), armor); a.position.set(sx, yb + 1.02, 0.02); g.add(a); }
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), skin); head.position.y = yb + 1.52; head.castShadow = true; g.add(head);
+    const helm = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.28, 6), armor); helm.position.y = yb + 1.74; g.add(helm);
+    const plume = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.06), red); plume.position.y = yb + 1.94; g.add(plume);
+    if (type === 'archer') {
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 5, 12, Math.PI * 1.25), wood); bow.rotation.y = Math.PI / 2; bow.position.set(0.34, yb + 1.05, 0.14); g.add(bow);
+    } else {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), wood); shaft.position.set(0.36, yb + 1.15, 0.12); g.add(shaft);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 4), steel); tip.position.set(0.36, yb + 2.32, 0.12); g.add(tip);
+    }
+    g.userData.legs = legs;
+    if (W.util.solidify) W.util.solidify(g);
+    return g;
+  }
+  // the 呂 promotion banner (red flag) planted on a veteran's back
+  function makeLubuBanner() {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.7, 6), new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 1 })); pole.position.y = 0.85; g.add(pole);
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96;
+    const c = cv.getContext('2d'); c.fillStyle = '#9f1f1f'; c.fillRect(0, 0, 64, 96); c.strokeStyle = '#ffd24a'; c.lineWidth = 4; c.strokeRect(3, 3, 58, 90);
+    c.fillStyle = '#ffd24a'; c.font = "bold 58px 'Songti SC','SimSun',serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('呂', 32, 50);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.92), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide })); flag.position.set(0.34, 1.25, 0); g.add(flag);
+    g.position.set(0, 0, -0.22); g.rotation.x = 0.15;   // slung across the back
+    return g;
+  }
+  function promoteLubu(k) {
+    k.banner = true; k.hp += 200; k.maxHp += 200; k.dmg = Math.round(k.dmg * 1.6);
+    k.g.scale.multiplyScalar(1.35);
+    k.g.add(makeLubuBanner());
+    if (W.hud && W.hud.toast) W.hud.toast('🐻→🚩 A warrior slew 3 bears — awarded the 呂 banner!');
+    if (W.sfx && W.sfx.levelup) W.sfx.levelup();
+  }
+  function lubuArrow(g, tgt) {
+    const start = new THREE.Vector3(g.position.x, g.position.y + 1.3, g.position.z);
+    const end = new THREE.Vector3(tgt.group.position.x, tgt.group.position.y + 1.0, tgt.group.position.z);
+    const dir = end.clone().sub(start); const len = Math.min(dir.length() || 1, 22); dir.normalize();
+    const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 4), new THREE.MeshStandardMaterial({ color: 0x6a4a2a, flatShading: true }));
+    arrow.position.copy(start).addScaledVector(dir, len / 2); arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    player.scene.add(arrow); setTimeout(() => { if (arrow.parent) arrow.parent.remove(arrow); }, 70);
+  }
+  player.summonLubuArmy = function () {
+    const n = player.lubuArmySize || 0; if (!n || !player.scene) return;
+    player.lubuArmy = [];
+    for (let i = 0; i < n; i++) {
+      const type = (i % 3 === 0) ? 'archer' : (i % 3 === 1) ? 'cavalry' : 'spear';
+      const a = (i / n) * Math.PI * 2, r = 3 + (i % 8) * 1.1;
+      const kx = player.pos.x + Math.cos(a) * r, kz = player.pos.z + Math.sin(a) * r;
+      const g = makeLubuMinion(type); g.position.set(kx, W.world.heightAt(kx, kz), kz); player.scene.add(g);
+      const hp = type === 'cavalry' ? 220 : (type === 'archer' ? 90 : 150);
+      player.lubuArmy.push({ g, type, t: U.rand(0, 6), atk: U.rand(0, 0.8), a, r, hp, maxHp: hp, bearKills: 0, banner: false, dmg: type === 'cavalry' ? 70 : (type === 'archer' ? 45 : 55) });
+    }
+    if (W.hud && W.hud.banner) W.hud.banner('🚩 THE RED ARMY', n + ' warriors rally to Lü Bu — spearmen · crossbows · cavalry!', '#d94a3a');
+  };
+  player.stepLubuArmy = function (dt) {
+    const ks = player.lubuArmy; if (!ks || !ks.length) return;
+    const foes = (W.enemies && W.enemies.list) || [];
+    const host = !(W.net && W.net.role === 'client');
+    let died = false;
+    for (let i = ks.length - 1; i >= 0; i--) {
+      const k = ks[i], g = k.g; k.t += dt;
+      let tgt = null, bd = 42;
+      for (const e of foes) { if (!e.alive) continue; const d = Math.hypot(e.group.position.x - g.position.x, e.group.position.z - g.position.z); if (d < bd) { bd = d; tgt = e; } }
+      const archer = k.type === 'archer';
+      const reach = tgt ? (archer ? 15 : 1.9) : (2.5 + k.r * 0.25);
+      let tx, tz;
+      if (tgt) { tx = tgt.group.position.x; tz = tgt.group.position.z; }
+      else { tx = player.pos.x + Math.cos(k.a + player._t * 0.15) * k.r; tz = player.pos.z + Math.sin(k.a + player._t * 0.15) * k.r; }
+      const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz) || 1;
+      if (d > reach) {
+        const base = k.type === 'cavalry' ? 11 : (archer ? 6.5 : 8);
+        const sp = base * (tgt ? 1.15 : 1) * dt; g.position.x += (dx / d) * sp; g.position.z += (dz / d) * sp;
+        g.rotation.y = Math.atan2(dx, dz);
+        const sw = Math.sin(k.t * 11) * 0.5, lg = g.userData.legs; if (lg) for (let j = 0; j < lg.length; j++) lg[j].rotation.x = (j % 2 ? -sw : sw);
+      } else if (tgt) {
+        g.rotation.y = Math.atan2(dx, dz); k.atk -= dt;
+        if (k.atk <= 0) {
+          k.atk = archer ? U.rand(0.8, 1.3) : 0.6;
+          if (archer) lubuArrow(g, tgt);
+          if (host && W.enemies.damage) {
+            const killed = W.enemies.damage(tgt.group, k.dmg, { x: g.position.x, z: g.position.z });
+            if (killed) { const kind = tgt.group.userData.kind; if (player.creditKill) player.creditKill(kind); if (kind === 'bear' && !k.banner) { k.bearKills++; if (k.bearKills >= 3) promoteLubu(k); } }
+          }
+        }
+        if (!archer || d < 2.2) { k.hp -= (tgt.dmg || 8) * dt * 0.4; if (k.hp <= 0) k.dead = true; }
+      }
+      g.position.y = W.world.heightAt(g.position.x, g.position.z) + Math.abs(Math.sin(k.t * 9)) * 0.04;
+      if (k.dead) { if (g.parent) g.parent.remove(g); ks.splice(i, 1); died = true; }
+    }
+    if (died && W.hud && W.hud.toast && player._t - (player._lubuFellT || 0) > 3) { player._lubuFellT = player._t; W.hud.toast('🚩 A warrior has fallen — ' + ks.length + ' hold the line'); }
+  };
+
   player.stepLubu = function (dt) {
     if (!player.lubu) return;
     const cd = player._lubuCD || (player._lubuCD = {});
@@ -2927,6 +3042,8 @@
     }
     if (player.hades) player.stepHades(dt);   // Hades ability timers + Cerberus
     if (player.lubu) player.stepLubu(dt);     // Lü Bu: Sweep / Unrivaled Strength + Red Hare
+    if (player.lubuArmySize > 0 && !player.lubuArmy && player.active) player.summonLubuArmy();   // rally the Red Army once
+    if (player.lubuArmy) player.stepLubuArmy(dt);
     // Team Play talent: +25% damage per teammate on your co-op squad
     if (player.teamPlay) {
       const team = 1 + ((W.net && W.net.remote) ? Object.keys(W.net.remote).length : 0);
