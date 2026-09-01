@@ -433,12 +433,34 @@
   net.joinHub = function (opts) {
     const h = net.hub; if (h.on) return; h.on = true;
     h.scene = opts.scene; h.getPose = opts.getPose; h.getName = opts.getName; h.getSkin = opts.getSkin;
-    tryHost();
+    // CLIENT-FIRST election: try to join the existing hub host; only CLAIM the host id
+    // if nobody answers. If two players collide on the claim, the loser falls back to
+    // client and finds the winner — so everyone converges onto ONE shared lobby.
+    beClient();
+    function beClient() {
+      if (!h.on) return;
+      h.role = 'client';
+      let peer; try { peer = new Peer(); } catch (e) { setTimeout(tryHost, 400); return; }
+      h.peer = peer;
+      let settled = false;
+      const becomeHost = () => { if (settled || !h.on) return; settled = true; try { peer.destroy(); } catch (e) {} tryHost(); };
+      const giveUp = setTimeout(becomeHost, 4500);   // no host answered (or broker slow) -> I'll host
+      peer.on('open', (myid) => {
+        if (settled || !h.on) return;
+        h.me = myid;
+        const conn = peer.connect(HUB_ID, { reliable: true }); h.conns = [conn];
+        conn.on('open', () => { settled = true; clearTimeout(giveUp); });   // reached the host -> stay a client
+        conn.on('data', (m) => { if (m.t === 'hp') hubSet(m.id, m); else if (m.t === 'bye') hubRemove(m.id); else if (m.t === 'go') { if (h.onGo) h.onGo(m); } else if (m.t === 'gift') { if (h.onGift) h.onGift(m.cls); } });
+        conn.on('close', () => { if (!h.on) return; for (const id in h.remote) hubRemove(id); h.conns = []; settled = false; setTimeout(beClient, 300 + Math.floor(Math.random() * 700)); });   // host vanished -> rejoin / re-elect
+      });
+      peer.on('error', (e) => { if (e && e.type === 'peer-unavailable') { clearTimeout(giveUp); becomeHost(); } });   // there IS no host -> become one
+    }
     function tryHost() {
       if (!h.on) return;
       h.role = 'host'; h.me = 'HOST';
-      const peer = new Peer(HUB_ID); h.peer = peer;
-      peer.on('error', (e) => { if (e && e.type === 'unavailable-id') { try { peer.destroy(); } catch (x) {} beClient(); } });
+      let peer; try { peer = new Peer(HUB_ID); } catch (e) { setTimeout(beClient, 400); return; }
+      h.peer = peer;
+      peer.on('error', (e) => { if (e && e.type === 'unavailable-id') { try { peer.destroy(); } catch (x) {} setTimeout(beClient, 200 + Math.floor(Math.random() * 600)); } });   // someone beat me to the host id -> go join them
       peer.on('connection', (conn) => {
         h.conns.push(conn);
         conn.on('data', (m) => {
@@ -456,18 +478,6 @@
         });
         conn.on('close', () => { h.conns = h.conns.filter((c) => c !== conn); hubRemove(conn.peer); for (const c of h.conns) { if (c.open) c.send({ t: 'bye', id: conn.peer }); } });
       });
-    }
-    function beClient() {
-      if (!h.on) return;
-      h.role = 'client';
-      const peer = new Peer(); h.peer = peer;
-      peer.on('open', (myid) => {
-        h.me = myid;
-        const conn = peer.connect(HUB_ID, { reliable: true }); h.conns = [conn];
-        conn.on('data', (m) => { if (m.t === 'hp') hubSet(m.id, m); else if (m.t === 'bye') hubRemove(m.id); else if (m.t === 'go') { if (h.onGo) h.onGo(m); } else if (m.t === 'gift') { if (h.onGift) h.onGift(m.cls); } });
-        conn.on('close', () => { if (!h.on) return; for (const id in h.remote) hubRemove(id); h.conns = []; setTimeout(tryHost, 200 + Math.floor(Math.random() * 500)); });   // host vanished -> race to claim the hub
-      });
-      peer.on('error', () => {});
     }
   };
 
