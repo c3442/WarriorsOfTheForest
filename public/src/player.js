@@ -63,6 +63,7 @@
     buildSword(camera);
     buildKatana(camera);
     buildHolyBlade(camera);
+    buildHalberd(camera);
     buildMace(camera);
     buildScythe(camera);
     buildScepter(camera);
@@ -91,7 +92,7 @@
         if (W.hud) W.hud.toast('🪙 Dropped a coin (owner)');
       }
       if (e.code === 'KeyG') player.grab();
-      if (e.code === 'KeyH') player.dropBerry();
+      if (e.code === 'KeyH') { if (player.lubu) player.toggleRedHareSpeed(); else player.dropBerry(); }
       if (e.code === 'KeyB') { if (player.canFly) player.toggleFly(); else player.useBandaid(); }
       if (e.code === 'KeyZ') player.zipTent();
       if (e.code === 'KeyK') {
@@ -109,6 +110,9 @@
       // Hades: N arms ability mode; then 1/2/3 unleash the abilities
       if (player.hades && e.code === 'KeyN' && !e.repeat && !player.buildOpen && !player.craftOpen) { player.toggleHadesAbilities(); e.stopImmediatePropagation(); return; }
       if (player.hades && player.hadesArmed && !player.craftOpen && !player.buildOpen && /^Digit[123]$/.test(e.code)) { player.hadesCast(+e.code.slice(5)); e.stopImmediatePropagation(); return; }
+      // Lü Bu: N arms ability mode; then 1/2 unleash Sweep / Unrivaled Strength
+      if (player.lubu && e.code === 'KeyN' && !e.repeat && !player.buildOpen && !player.craftOpen) { player.toggleLubuAbilities(); e.stopImmediatePropagation(); return; }
+      if (player.lubu && player.lubuArmed && !player.craftOpen && !player.buildOpen && /^Digit[12]$/.test(e.code)) { player.lubuCast(+e.code.slice(5)); e.stopImmediatePropagation(); return; }
       if (e.code === 'KeyT' && player.active) W.critters.tryTame(player.pos);
       if (e.code === 'KeyJ') { if (!(W.sack && W.sack.pocketLookedAt && W.sack.pocketLookedAt())) W.hud.showKeyHelp(true); }   // pocket the item you're eyeing, else show controls
       if (e.code === 'KeyI') player.toggleInventory();
@@ -272,6 +276,35 @@
     g.userData.home = g.position.clone();
     camera.add(g);
     player.blade = g;
+  }
+  // Lü Bu's Sky Piercer — a long crescent-bladed halberd (ji), red-tasselled.
+  function buildHalberd(camera) {
+    const g = new THREE.Group();
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x3a1e12, roughness: 0.9, metalness: 0.1 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xd8dde4, emissive: 0x223044, emissiveIntensity: 0.25, roughness: 0.3, metalness: 0.85 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd8ab3a, roughness: 0.4, metalness: 0.7 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xc41e2a, roughness: 0.85 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.3, 8), shaftMat); shaft.position.y = 0.55; g.add(shaft);
+    for (const wy of [0.0, 0.9]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 8), gold); band.position.y = wy; g.add(band); }
+    // top spear point
+    const spear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 4), steel); spear.position.y = 1.9; g.add(spear);
+    // big side crescent blade (the ji fluke)
+    const crescent = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.035, 16, 1, false, 0, Math.PI * 0.9), steel);
+    crescent.rotation.set(Math.PI / 2, 0, 0); crescent.position.set(0.2, 1.45, 0); g.add(crescent);
+    const cGuard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.05), gold); cGuard.position.set(0.12, 1.55, 0); g.add(cGuard);
+    // small back hook
+    const hook = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 4), steel); hook.rotation.z = Math.PI / 2; hook.position.set(-0.16, 1.5, 0); g.add(hook);
+    // red tassel where blade meets shaft
+    for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), red); t.position.set((Math.random() - 0.5) * 0.09, 1.14 - Math.random() * 0.05, (Math.random() - 0.5) * 0.09); g.add(t); }
+    const glow = new THREE.PointLight(0x66aaff, 0.4, 2.4); glow.position.y = 1.5; g.add(glow);
+    g.position.set(0.34, -0.55, -0.75);
+    g.rotation.set(-0.15, -0.35, 0.14);
+    g.scale.setScalar(0.62);
+    g.visible = false;
+    g.userData.rest = g.rotation.clone();
+    g.userData.home = g.position.clone();
+    camera.add(g);
+    player.halberd = g;
   }
   // A heavy spiked mace — a wooden haft topped by a studded iron ball (the Juggernaut's weapon).
   function buildMace(camera) {
@@ -550,9 +583,9 @@
     player.shield3d = g;
   }
 
-  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, blade: player.blade, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
+  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, blade: player.blade, halberd: player.halberd, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
   function equipWeapon(which) {
-    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, blade: !!player.hasBlade, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
+    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, blade: !!player.hasBlade, halberd: !!player.hasHalberd, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
     if (!have[which]) which = player.hasAxe ? 'axe' : 'fists';
     player._bowDrawing = false; player._bowCharge = 0; player._bowSnap = undefined;   // cancel any draw
     if (player.bowNock && player._nockHome) { player.bowNock.visible = true; player.bowNock.position.copy(player._nockHome); }
@@ -562,6 +595,7 @@
     if (player.mace) player.mace.visible = which === 'mace';
     if (player.scythe) player.scythe.visible = which === 'scythe';
     if (player.blade) player.blade.visible = which === 'blade';
+    if (player.halberd) player.halberd.visible = which === 'halberd';
     if (player.scepter) player.scepter.visible = which === 'scepter';
     if (player.hades && player.scepter && !player._scepterBlack && player._scepterMats) {
       // Hades wields a black scepter with a red-hot core instead of the mage's purple crystal.
@@ -598,6 +632,7 @@
     if (player.hasSword) order.push('sword');
     if (player.hasKatana) order.push('katana');
     if (player.hasBlade) order.push('blade');
+    if (player.hasHalberd) order.push('halberd');
     if (player.hasMace) order.push('mace');
     if (player.hasScythe) order.push('scythe');
     if (player.hasScepter) order.push('scepter');
@@ -608,7 +643,7 @@
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Revolver' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Revolver' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -625,10 +660,11 @@
     { key: 'sword', ic: '⚔️', name: 'Sword' },
     { key: 'katana', ic: '🗡️', name: 'Katana' },
     { key: 'scythe', ic: '🌾', name: 'Vampire Scythe' },
+    { key: 'halberd', ic: '🌌', name: 'Sky Piercer' },
     { key: 'mace', ic: '🔨', name: 'Spiked Mace' },
     { key: 'scepter', ic: '🪄', name: 'Arcane Scepter' },
   ];
-  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', blade: 'hasBlade', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
+  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', blade: 'hasBlade', halberd: 'hasHalberd', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
   // Pack owned gear into the EARLIEST free slots — no fixed gaps: slot 1 = sack,
   // then each weapon you actually own fills 2, 3, 4… in order (nothing lands on
   // slot 6/8 while earlier slots sit empty).
@@ -727,7 +763,9 @@
   player.attack = function () {
     if (!player.alive || !player.active) return;
     const now = player._t;
-    const cd = player.currentWeapon === 'scythe' ? 1.1 : ATTACK_CD;   // the scythe swings slow but hits like a truck
+    let cd = player.currentWeapon === 'scythe' ? 1.1 : ATTACK_CD;   // the scythe swings slow but hits like a truck
+    cd /= (player.attackSpeedMult || 1);                  // Lü Bu: permanent +25% attack speed
+    if ((player.unrivaledT || 0) > 0) cd /= 1.8;          // Unrivaled Strength: swing/fire 80% faster
     if (now - player.lastAttack < cd) return;
     player.lastAttack = now;
     player.swing = 0; // drives the swing / recoil animation
@@ -761,10 +799,11 @@
       const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
       const head = Math.abs(hits[0].point.y - headY) < 0.45;          // struck the head
       let dmg;
-      if (player.currentWeapon === 'blade') {
-        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1));   // holy blade: body = attackDmg, 2× on a headshot (Paladin 50/100, Valkyrie 500/1000)
+      const meleeBuff = (player.unrivaledT || 0) > 0 ? 10 : 1;   // Lü Bu Unrivaled Strength: 10× melee
+      if (player.currentWeapon === 'blade' || player.currentWeapon === 'halberd') {
+        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * meleeBuff * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1));   // clean weapon: body = attackDmg, 2× on a headshot
       } else {
-        dmg = player.attackDmg * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
+        dmg = player.attackDmg * meleeBuff * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
         if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
         if (head) dmg = Math.round(dmg * (player.currentWeapon === 'blade' ? 2 : 2.2));   // blade: clean 2× headshot
       }
@@ -1080,8 +1119,14 @@
   }
   function applyArrow(root, pow, head) {
     const c = pow == null ? 1 : pow;
-    let dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);    // buffed: fuller draw hits much harder
-    if (head) dmg = Math.round(dmg * 2.2);                           // headshot!
+    let dmg;
+    if (player.bowBodyDmg) {   // Lü Bu War Bow: fixed 500 body / 5,000 head (+bonus while low)
+      dmg = ((head ? (player.bowHeadDmg || 5000) : player.bowBodyDmg) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);
+      dmg = Math.round(dmg);
+    } else {
+      dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);    // buffed: fuller draw hits much harder
+      if (head) dmg = Math.round(dmg * 2.2);                           // headshot!
+    }
     // Kawaii heart arrows: stun the foe 2s, pop hearts overhead & drop their defense 5s.
     if (player.isKawaii && W.enemies.kawaiiStun) W.enemies.kawaiiStun(root, 2, 5);
     if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
@@ -1951,11 +1996,104 @@
     if (player.cerberus) player.stepCerberus(dt);
   };
 
+  // ===== Lü Bu — Red Hare mount + Sweep / Unrivaled Strength ====================
+  player.toggleRedHareSpeed = function () {
+    if (!player.lubu) return;
+    player.lubuRideFast = !player.lubuRideFast;
+    player.speedMult = player.lubuRideFast ? (player.rideSpeed || 10) : 2;
+    if (W.sfx && W.sfx.select) W.sfx.select();
+    if (W.hud && W.hud.toast) W.hud.toast(player.lubuRideFast ? '🐎 Red Hare gallops — 10× speed' : '🐎 Reined in — 2× speed');
+  };
+  player.toggleLubuAbilities = function () {
+    if (!player.lubu || !player.alive || !player.active) return;
+    player.lubuArmed = !player.lubuArmed;
+    if (W.sfx && (W.sfx.portal || W.sfx.select)) (W.sfx.portal || W.sfx.select)();
+    if (W.hud && W.hud.toast) W.hud.toast(player.lubuArmed ? '🐎 ABILITY MODE — press 1 · 2' : 'Ability mode off');
+  };
+  player.lubuCast = function (n) {
+    if (!player.lubu || !player.alive) return;
+    const cd = player._lubuCD || (player._lubuCD = {});
+    if ((cd[n] || 0) > 0) { if (W.hud) W.hud.toast('⏳ Ability ' + n + ' on cooldown (' + Math.ceil(cd[n]) + 's)'); return; }
+    if (n === 1) {
+      if ((player.sweepT || 0) > 0) return;
+      player.sweepT = 15; player._sweepTick = 0;
+      if (W.hud && W.hud.banner) W.hud.banner('🌀 SWEEP', 'Whirlwind of steel — 2,000 dmg/sec for 15s', '#66aaff');
+      if (W.sfx && W.sfx.heavySwing) W.sfx.heavySwing();
+    } else if (n === 2) {
+      if ((player.unrivaledT || 0) > 0) return;
+      player.unrivaledT = 10;
+      if (W.hud && W.hud.banner) W.hud.banner('💪 UNRIVALED STRENGTH', '10× melee · guns 80% faster — 10s', '#ffb020');
+      if (W.sfx && W.sfx.roar) W.sfx.roar();
+    }
+  };
+  function makeRedHare() {
+    const g = new THREE.Group();
+    const coat = new THREE.MeshStandardMaterial({ color: 0xb02318, roughness: 0.85, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x6a140d, roughness: 0.9, flatShading: true });
+    const mane = new THREE.MeshStandardMaterial({ color: 0x2a0a06, roughness: 1, flatShading: true });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 2.0), coat); body.position.y = 1.45; body.castShadow = true; g.add(body);
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.7), coat); chest.position.set(0, 1.5, 0.9); g.add(chest);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.9, 0.5), coat); neck.position.set(0, 1.95, 1.05); neck.rotation.x = -0.5; g.add(neck);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.85), coat); head.position.set(0, 2.35, 1.5); g.add(head);
+    const maneR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.55), mane); maneR.position.set(0, 2.05, 0.98); maneR.rotation.x = -0.5; g.add(maneR);
+    for (const [lx, lz] of [[-0.3, 0.75], [0.3, 0.75], [-0.3, -0.75], [0.3, -0.75]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.4, 0.24), dark); leg.position.set(lx, 0.7, lz); leg.castShadow = true; g.add(leg); }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.9), mane); tail.position.set(0, 1.5, -1.15); tail.rotation.x = 0.7; g.add(tail);
+    return g;
+  }
+  player.spawnRedHare = function () {
+    if (!player.scene || player.redHareMob) return;
+    const g = makeRedHare();
+    g.position.set(player.pos.x + 2, W.world.heightAt(player.pos.x, player.pos.z), player.pos.z + 2);
+    player.scene.add(g);
+    player.redHareMob = { g, atk: 0, t: 0 };
+  };
+  player.stepRedHare = function (dt) {
+    const c = player.redHareMob; if (!c) { if (player.redHare) player.spawnRedHare(); return; }
+    c.t += dt; c.atk -= dt;
+    const g = c.g;
+    const foes = (W.enemies && W.enemies.list) || [];
+    let tgt = null, bd = 26 * 26;
+    for (const e of foes) { if (!e.alive) continue; const dx = e.group.position.x - g.position.x, dz = e.group.position.z - g.position.z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; tgt = e; } }
+    let tx, tz;
+    if (tgt) { tx = tgt.group.position.x; tz = tgt.group.position.z; }
+    else { tx = player.pos.x + Math.cos(c.t * 0.6) * 3.5; tz = player.pos.z + Math.sin(c.t * 0.6) * 3.5; }   // trot beside you
+    const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz) || 1;
+    if (d > 2.0) { const sp = 18 * dt; g.position.x += (dx / d) * sp; g.position.z += (dz / d) * sp; g.rotation.y = Math.atan2(dx, dz); }
+    else if (tgt && c.atk <= 0) {   // rear up & kick
+      c.atk = 0.8; const host = !(W.net && W.net.role === 'client');
+      if (host && W.enemies.damage) { const killed = W.enemies.damage(tgt.group, 1200, { x: g.position.x, z: g.position.z }); if (killed && player.creditKill) player.creditKill(tgt.group.userData.kind); }
+      if (W.sfx && W.sfx.hit) W.sfx.hit();
+    }
+    g.position.y = W.world.heightAt(g.position.x, g.position.z);
+  };
+  player.stepLubu = function (dt) {
+    if (!player.lubu) return;
+    const cd = player._lubuCD || (player._lubuCD = {});
+    for (const k of [1, 2]) if ((cd[k] || 0) > 0) cd[k] = Math.max(0, cd[k] - dt);
+    // Sweep: whirlwind — 2,000 dmg/sec to every foe within ~5m, for 15s
+    if ((player.sweepT || 0) > 0) {
+      player.sweepT -= dt; player._sweepTick = (player._sweepTick || 0) + dt;
+      if (player._sweepTick >= 0.25) {   // tick 4×/sec → 500 each = 2,000/sec
+        player._sweepTick = 0;
+        const host = !(W.net && W.net.role === 'client');
+        const foes = (W.enemies && W.enemies.list) || [];
+        for (const e of foes) { if (!e.alive) continue; const dx = e.group.position.x - player.pos.x, dz = e.group.position.z - player.pos.z; if (dx * dx + dz * dz < 25) { if (host && W.enemies.damage) { const killed = W.enemies.damage(e.group, 500, player.pos); if (killed && player.creditKill) player.creditKill(e.group.userData.kind); } else if (W.net && W.net.sendHit) W.net.sendHit(e.group.userData.id, 500); player.popDamage(e.group.position, 500, false); } }
+      }
+      if (player.sweepT <= 0) { player.sweepT = 0; cd[1] = 8; }
+    }
+    // Unrivaled Strength buff timer
+    if ((player.unrivaledT || 0) > 0) { player.unrivaledT -= dt; if (player.unrivaledT <= 0) { player.unrivaledT = 0; cd[2] = 30; } }
+    // +20 bow damage while below 25% HP
+    player.bowDmgBonus = (player.health < player.maxHealth * 0.25) ? 20 : 0;
+    if (player.redHare) player.stepRedHare(dt);
+  };
+
   player.takeDamage = function (amount) {
     if (!player.alive || player.downed || player.ghost) return;   // ghosts are invulnerable
     if (player.invisible) return;   // Hades Helm of Darkness: invulnerable while invisible (only your own attacks break it)
     if (player.sleeping) player.wake(true);     // a hit jolts you awake
     amount *= player.armor;          // wooden armor reduces incoming damage
+    if (player.defenceReduction) amount *= (1 - player.defenceReduction);   // Lü Bu: 30% defence
     player.health -= amount;
     // Hades is UNKILLABLE at night — health can never fall below 1
     if (player.hades && player.health < 1 && W.world.isNight && W.world.isNight()) player.health = 1;
@@ -2788,6 +2926,7 @@
       }
     }
     if (player.hades) player.stepHades(dt);   // Hades ability timers + Cerberus
+    if (player.lubu) player.stepLubu(dt);     // Lü Bu: Sweep / Unrivaled Strength + Red Hare
     // Team Play talent: +25% damage per teammate on your co-op squad
     if (player.teamPlay) {
       const team = 1 + ((W.net && W.net.remote) ? Object.keys(W.net.remote).length : 0);

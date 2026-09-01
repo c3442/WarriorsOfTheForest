@@ -184,9 +184,9 @@
     const defs = ids.map((id) => DEFS[id]).filter(Boolean);
     if (!defs.length) return DEFS.villager;
     const m = { id: ids[0], perks: [], multi: defs.length > 1, parts: ids.slice() };
-    const MULT = ['speedMult', 'sightMult', 'dmgMult'];                     // 1 = neutral
-    const NUM = ['spawnHealth', 'rifle', 'deagle', 'katana', 'teamRevives', 'startBandaids', 'attackDmg', 'axeLevel', 'knights', 'reviveChance', 'spartans'];
-    const BOOL = ['aimbot', 'mace', 'scythe', 'blade', 'canFly', 'hades', 'scepter', 'vampire', 'kawaii', 'catmaster', 'werewolf', 'medic', 'axe', 'tameBears', 'hunterPets', 'engineer', 'ares'];
+    const MULT = ['speedMult', 'sightMult', 'dmgMult', 'atkSpeed'];         // 1 = neutral
+    const NUM = ['spawnHealth', 'rifle', 'deagle', 'katana', 'teamRevives', 'startBandaids', 'attackDmg', 'axeLevel', 'knights', 'reviveChance', 'spartans', 'bowBody', 'bowHead', 'rideSpeed', 'defence'];
+    const BOOL = ['aimbot', 'mace', 'scythe', 'blade', 'canFly', 'hades', 'scepter', 'vampire', 'kawaii', 'catmaster', 'werewolf', 'medic', 'axe', 'tameBears', 'hunterPets', 'engineer', 'ares', 'halberd', 'lubu', 'redHare', 'divine'];
     for (const k of MULT) { let has = false, best = -Infinity; for (const d of defs) { const v = (d[k] != null) ? d[k] : 1; if (d[k] != null) has = true; if (v > best) best = v; } if (has) m[k] = best; }
     for (const k of NUM) { let has = false, best = -Infinity; for (const d of defs) if (d[k] != null) { has = true; if (d[k] > best) best = d[k]; } if (has) m[k] = best; }
     for (const k of BOOL) { for (const d of defs) if (d[k]) { m[k] = true; break; } }
