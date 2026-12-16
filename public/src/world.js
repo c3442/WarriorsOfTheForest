@@ -1120,9 +1120,9 @@
       const px = vx + Math.cos(a) * r, pz = vz + Math.sin(a) * r;
       const roll = U.random();
       let prop, cr, by;
-      if (roll < 0.4) { prop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.72, 10), woodD); by = 0.36; cr = 0.36; }
-      else if (roll < 0.7) { prop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.55, 8), hayMat); prop.rotation.z = Math.PI / 2; by = 0.42; cr = 0.45; }
-      else { prop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), woodD); by = 0.3; cr = 0.4; prop.rotation.y = U.rand(0, 6.28); }
+      // crates removed — village props are now just barrels & hay bales
+      if (roll < 0.5) { prop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.72, 10), woodD); by = 0.36; cr = 0.36; }
+      else { prop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.55, 8), hayMat); prop.rotation.z = Math.PI / 2; by = 0.42; cr = 0.45; }
       prop.position.set(px, world.heightAt(px, pz) + by, pz);
       prop.castShadow = true; scene.add(prop);
       world.colliders.push({ x: px, z: pz, r: cr });
@@ -1515,13 +1515,7 @@
     world._extraFires.push({ flames: fire.userData.flames, light: fire.userData.light, t: U.rand(0, 5) });
     world.colliders.push({ x: ox, z: oz, r: 0.7 });
 
-    // scattered loot crates
-    for (let i = 0; i < 4; i++) {
-      const c = makeCrate();
-      const cx2 = ox + U.rand(-3.5, 3.5), cz2 = oz + U.rand(-3.5, 3.5);
-      c.position.set(cx2, world.heightAt(cx2, cz2), cz2); c.rotation.y = U.rand(0, 6.28); grp.add(c);
-      world.colliders.push({ x: cx2, z: cz2, r: c.userData.s * 0.6 });
-    }
+    // (loot crates removed)
 
     scene.add(grp);
     world.outposts.push({ x: ox, z: oz });

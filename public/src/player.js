@@ -1410,6 +1410,7 @@
 
   player.eat = function () {
     if (!player.alive || !player.active) return;
+    if (player.hunger >= 100) { W.hud.toast("You're full — can't eat 🍖"); return; }   // don't waste food at full hunger
     // harvest a ripe crop from a nearby farm plot first
     if (W.world.plots) {
       for (const plot of W.world.plots) {
@@ -1799,12 +1800,16 @@
 
   player.drink = function () {
     if (!player.alive || !player.active) return;
+    const full = player.thirst >= 100;
     if (W.world.isWater(player.pos.x, player.pos.z)) {
-      player.thirst = 100;
-      player.bottle = player.bottleMax;
+      if (full && player.bottle >= player.bottleMax) { W.hud.toast("You're not thirsty & your bottle is full 💧"); return; }
+      if (!full) player.thirst = 100;                    // only drink if you're actually thirsty
+      player.bottle = player.bottleMax;                  // refilling the bottle is always allowed
       if (W.sfx) W.sfx.drink();
-      W.hud.toast('Drank deeply & filled bottle 💧');
+      W.hud.toast(full ? 'Filled your bottle 💧' : 'Drank deeply & filled bottle 💧');
       player._drink = 0;
+    } else if (full) {
+      W.hud.toast("You're not thirsty 💧");              // don't waste water at full thirst
     } else if (player.bottle > 0) {
       player.bottle -= 1;
       player.thirst = U.clamp(player.thirst + 35, 0, 100);
@@ -2150,8 +2155,15 @@
     let died = false;
     for (let i = ks.length - 1; i >= 0; i--) {
       const k = ks[i], g = k.g; k.t += dt;
-      let tgt = null, bd = 42;
-      for (const e of foes) { if (!e.alive) continue; const d = Math.hypot(e.group.position.x - g.position.x, e.group.position.z - g.position.z); if (d < bd) { bd = d; tgt = e; } }
+      // perf: re-acquire a target only ~2-3×/sec (staggered), and cache it between scans
+      k._retgt = (k._retgt || 0) - dt;
+      if (k._retgt <= 0 || !k.tgt || !k.tgt.alive) {
+        k._retgt = 0.4 + Math.random() * 0.25;
+        let best = null, bd = 42 * 42;
+        for (const e of foes) { if (!e.alive) continue; const dx = e.group.position.x - g.position.x, dz = e.group.position.z - g.position.z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = e; } }
+        k.tgt = best;
+      }
+      const tgt = (k.tgt && k.tgt.alive) ? k.tgt : null;
       const archer = k.type === 'archer';
       const reach = tgt ? (archer ? 15 : 1.9) : (2.5 + k.r * 0.25);
       let tx, tz;
