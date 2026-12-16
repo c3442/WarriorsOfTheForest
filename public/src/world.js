@@ -440,7 +440,7 @@
       hut.position.set(p.x, world.heightAt(p.x, p.z) - 0.05, p.z); hut.rotation.y = hry;
       scene.add(hut);
       (world.hutSpots = world.hutSpots || []).push({ x: p.x, z: p.z });   // remembered so bandits can guard the hut
-      if (world.placeChest) world.placeChest(p.x, p.z, hry);              // one loot chest inside each hut
+      // (hut loot chest removed — chests now only appear as Bandit Town rewards)
       // wall colliders ring the hut but leave the doorway (panel 0) open so you can walk in
       const R = hut.userData.R, N = hut.userData.N, ry = hut.rotation.y;
       for (let s = 1; s < N; s++) {
@@ -2231,6 +2231,7 @@
     return loot;
   };
   function buildChests(scene) {
+    return;   // chests removed from the open world — the only lootable chests now are the Bandit Town rewards
     // drop a cluster of chests on solid ground around a centre
     const cluster = (cx, cz, r0, r1, count, minGap) => {
       for (let i = 0; i < count; i++) {
