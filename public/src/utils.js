@@ -4,9 +4,9 @@
 
   W.CONFIG = {
     WORLD_RADIUS: 2200,    // playable area radius — an even bigger world
-    TREE_COUNT: 3600,   // more trees to keep the bigger map from feeling sparse
-    ROCK_COUNT: 420,
-    BUSH_COUNT: 780,
+    TREE_COUNT: 2400,   // perf: fewer trees = far fewer draw calls on the big map
+    ROCK_COUNT: 300,
+    BUSH_COUNT: 560,
     EYE_HEIGHT: 1.7,
     DAY_LENGTH: 260,       // full cycle: shorter days — ~3 min day + ~1.2 min night
     PLAYER_RADIUS: 0.45,

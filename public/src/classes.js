@@ -224,8 +224,12 @@
   // start with no coins — earn them all by killing bandits (5 kills = 1 coin)
   if (LS.getItem(KEY_COINS) == null) LS.setItem(KEY_COINS, '0');
 
+  // 🚫 Classes temporarily DISABLED: the Class Wolf shop shows nothing and everyone
+  //    plays the default Survivor. All class code is kept — flip this to false to restore them.
+  const CLASSES_OFF = true;
+
   const classes = (W.classes = {
-    DEFS, ORDER,
+    DEFS, ORDER: CLASSES_OFF ? [] : ORDER,
     coins() { return OWNER ? 999999999 : num(KEY_COINS, 0); },   // owner: effectively infinite
     setCoins(n) { LS.setItem(KEY_COINS, String(Math.max(0, n | 0))); },
     addCoins(n) { const v = classes.coins() + (n | 0); classes.setCoins(v); return v; },
@@ -239,7 +243,7 @@
     },
     setName(n) { curName = n || ''; },                 // lobby feeds the live name box here
     secretUnlocked() { return isSophia() || isVivian(); },   // any secret unlocked by the current name
-    secretList() { const o = []; if (isSophia()) o.push('kawaii'); if (isVivian()) o.push('catmaster'); return o; },   // which secret ids the current name unlocks
+    secretList() { if (CLASSES_OFF) return []; const o = []; if (isSophia()) o.push('kawaii'); if (isVivian()) o.push('catmaster'); return o; },   // which secret ids the current name unlocks
     // --- class levels: Lv1 base, Lv2 = 2x price, Lv3 = 5x price, each way stronger ---
     level(id) { if (id === 'president') return 3; let m; try { m = JSON.parse(LS.getItem(KEY_LVLS) || '{}'); } catch (e) { m = {}; } return Math.max(1, Math.min(3, m[id] || 1)); },   // 👑 President is always max level
     upgradeCost(id) { const d = DEFS[id]; if (!d) return null; const lv = classes.level(id); if (lv >= 3) return null; const base = d.cost || 100; return base * (lv === 1 ? 2 : 5); },
@@ -258,7 +262,7 @@
     activeSlot: 0,
     setActiveSlot(i) { classes.activeSlot = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0)); },
     slots() { return rawSlots().map((id) => (id && DEFS[id] && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
-    equippedIds() { const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },
+    equippedIds() { if (CLASSES_OFF) return []; const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },   // off → nobody is equipped → Survivor
     slotOf(id) { return classes.slots().indexOf(id); },
     isEquipped(id) { return classes.slots().indexOf(id) >= 0; },
     setSlot(i, id) {
@@ -271,7 +275,7 @@
       return true;
     },
     clearSlot(i) { return classes.setSlot(i, null); },
-    selected() { const a = classes.slots(); const s = a[0] || classes.equippedIds()[0]; return s && DEFS[s] ? s : 'villager'; },   // primary (slot 0) — back-compat
+    selected() { if (CLASSES_OFF) return 'villager'; const a = classes.slots(); const s = a[0] || classes.equippedIds()[0]; return s && DEFS[s] ? s : 'villager'; },   // primary (slot 0) — back-compat
     select(id) { if (!classes.owned(id) || !secretOk(id)) return false; return classes.setSlot(classes.activeSlot, id); },   // equip into the active slot
     // Try to buy a class. Returns {ok, reason, need}.
     buy(id) {
