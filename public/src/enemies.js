@@ -1394,8 +1394,8 @@
       enemies.bossTimer -= dt;
       if (enemies.bossTimer <= 0) { enemies.spawnBoss(center); enemies.bossTimer = 1e9; }
     }
-    // Sir Buffington roams too — first appears ~30s in, respawns a while after death
-    if (enemies.buffTimer === undefined) enemies.buffTimer = 30;
+    // Sir Buffington no longer auto-spawns (Wolf Ritual removed) — spawnBuffington stays available for a future summon
+    if (enemies.buffTimer === undefined) enemies.buffTimer = 1e9;
     if (!enemies.buff || !enemies.buff.alive) {
       enemies.buffTimer -= dt;
       if (enemies.buffTimer <= 0) { enemies.spawnBuffington(center); enemies.buffTimer = 1e9; }

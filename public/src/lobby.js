@@ -794,6 +794,45 @@
     toggleMenu(true);
     const ni = document.getElementById('nameInput'); if (ni) setTimeout(() => { try { ni.focus(); ni.select(); } catch (e) {} }, 40);
   }
+  // --- The ONE Play box: step in → show the classic start screen (name/look + Solo/Host/Join) ---
+  let playOpen = false;
+  function ovEl(sel, disp) { const ov = document.getElementById('startOverlay'); if (!ov) return; const e = ov.querySelector(sel); if (e) e.style.display = disp; }
+  function ensureBackBtn() {
+    const menu = document.getElementById('menu'); if (!menu) return;
+    let bb = document.getElementById('lobbyBackBtn');
+    if (!bb) {
+      bb = document.createElement('button'); bb.id = 'lobbyBackBtn'; bb.textContent = '‹ Back to lobby';
+      bb.style.cssText = 'background:none;border:none;color:#8fbfff;font:bold 13px "Trebuchet MS",sans-serif;cursor:pointer;margin-top:4px;';
+      bb.onclick = closePlayScreen; menu.appendChild(bb);
+    }
+    bb.style.display = '';
+  }
+  function openPlayScreen() {
+    if (playOpen) return; playOpen = true; confirmed = true;
+    const ov = document.getElementById('startOverlay'); if (!ov) return;
+    ov.classList.remove('lobby');
+    ovEl('h1', ''); ovEl('p', ''); ovEl('.keys', '');
+    const menu = document.getElementById('menu'); if (menu) menu.style.display = '';
+    const lt = document.getElementById('lobbyTag'); if (lt) lt.style.display = 'none';
+    const ls = document.getElementById('lobbySubmit'); if (ls) ls.style.display = 'none';
+    ['soloBtn', 'hostBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.style.display = ''; });
+    const jr = document.querySelector('#menu .joinrow'); if (jr) jr.style.display = '';
+    ensureBackBtn();
+    if (document.pointerLockElement) document.exitPointerLock();
+    const ni = document.getElementById('nameInput'); if (ni) setTimeout(() => { try { ni.focus(); ni.select(); } catch (e) {} }, 40);
+  }
+  function closePlayScreen() {
+    if (!playOpen) return; playOpen = false;
+    const ov = document.getElementById('startOverlay'); if (!ov) return;
+    ov.classList.add('lobby');
+    ovEl('h1', 'none'); ovEl('p', 'none'); ovEl('.keys', 'none');
+    const menu = document.getElementById('menu'); if (menu) menu.style.display = 'none';
+    ['soloBtn', 'hostBtn'].forEach((id) => { const b = document.getElementById(id); if (b) b.style.display = 'none'; });
+    const jr = document.querySelector('#menu .joinrow'); if (jr) jr.style.display = 'none';
+    const bb = document.getElementById('lobbyBackBtn'); if (bb) bb.style.display = 'none';
+    curPad = -1;
+    if (canvas) { try { canvas.focus(); canvas.requestPointerLock(); } catch (e) {} }
+  }
   function confirmLook() {
     const ni = document.getElementById('nameInput');
     if (ni && !ni.value.trim()) { if (W.hud && W.hud.toast) W.hud.toast('✍️ Type a name first!'); try { ni.focus(); } catch (e) {} return; }
@@ -1126,19 +1165,14 @@
         const r = Math.hypot(pos.x, pos.z); if (r > 215) { pos.x *= 215 / r; pos.z *= 215 / r; }
       }
     }
-    // which box am I standing on? -> open the "how many players?" picker
+    // standing on the PLAY box? -> open the classic start screen
     let on = -1;
-    for (let i = 0; i < pads.length; i++) { if (pads[i].active && Math.abs(pos.x - pads[i].x) < 0.95 && Math.abs(pos.z - pads[i].z) < 0.95) { on = i; break; } }
+    for (let i = 0; i < pads.length; i++) { const hw = pads[i].half || 0.95; if (pads[i].active && Math.abs(pos.x - pads[i].x) < hw && Math.abs(pos.z - pads[i].z) < hw) { on = i; break; } }
     pads.forEach((p, i) => paintPad(p, i, i === on));
     if (on !== curPad) {
       curPad = on;
-      if (on >= 0) openCountPicker(on);   // stepped into a box -> pick player count (or join a party already forming)
-      else if (!inBox) closeCountPicker();
+      if (on >= 0) openPlayScreen();   // stepped onto PLAY -> show the old name/look + Solo/Host/Join screen
     }
-    // the ∞ box at the back also opens the player-count picker
-    const inNow = Math.abs(pos.x - BOX.x) < BOX.w / 2 && Math.abs(pos.z - BOX.z) < BOX.d / 2;
-    if (inNow && !inBox) { inBox = true; openCountPicker(9); }
-    else if (!inNow && inBox) { inBox = false; if (curPad < 0) closeCountPicker(); }
     // the Update Keeper bandit: gently bob, face the player, show an [F] prompt when you're up on his deck
     if (bandit) {
       bandit.position.y = banditBaseY + Math.sin(tphase * 2) * 0.05;
@@ -1288,7 +1322,7 @@
       scene = W._scene; cam = W._cam;
       canvas = document.querySelector('#app canvas') || document.querySelector('canvas');
       if (!canvas) throw new Error('no canvas');
-      build(); makeHint(); makeFPrompt(); makeTimerUI(); makeCountPicker(); addControls(); slimOverlay(); openCustomise(); joinHub(); step();
+      build(); makeHint(); makeFPrompt(); makeTimerUI(); makeCountPicker(); addControls(); slimOverlay(); joinHub(); step();
     } catch (e) {
       // failsafe: never trap the player — restore the plain menu
       const menu = document.getElementById('menu'); if (menu) menu.style.display = '';
