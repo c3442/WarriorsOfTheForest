@@ -1,6 +1,6 @@
 /* Start lobby — a walk-around Roblox-style forest clearing you drop into before
    playing. First-person: WASD to move, arrows/mouse to look. Five numbered JOIN
-   squares sit in the middle — run onto one to open your customise panel, press B
+   box sits in the middle — run into it to open the start screen
    to leave. The party maker sets a countdown (2:00 max) that starts the game when
    it ends; or walk into the glowing portal (Enter) to start now.
    Renders live before the game boots, then tears itself down on start.
@@ -39,7 +39,7 @@
   const pos = { x: 0, y: EYE, z: 17 };            // spawn: standing back from the portal
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const HINT_HTML = '🎮 <b>WASD</b> move · <b>Space</b> jump · walk into a numbered <b style="color:#8fe6ff">box</b>, then pick <b>how many players</b> (1–5) to start a 30s countdown';
+  const HINT_HTML = '🎮 <b>WASD</b> move · <b>Space</b> jump · walk into the <b style="color:#8fe6ff">PLAY</b> box to start · visit the tree houses for classes & talents';
 
   function makeTree(x, z, s) {
     const g = new THREE.Group();
@@ -592,7 +592,7 @@
   }
 
   // tree-house dimensions (shared with the walkable-platform math in build())
-  const TH_H = 4.5, TH_DW = 5, TH_LADX = 0, TH_LADW = 0.8;   // deck top, deck size; front-centre climbable ladder (x, width)
+  const TH_H = 5.5, TH_DW = 7.5, TH_LADX = 0, TH_LADW = 1.0;   // deck top, deck size; front-centre climbable ladder (x, width)
 
   // a cosy climbable tree house (trunk + railed deck + cabin + canopy + planked ramp), optional sign
   function makeTreehouse(label, hollow) {
@@ -631,7 +631,7 @@
 
     // cabin: warm plank walls, framed closed door, glowing windows w/ flower boxes, a SOLID interior,
     // a gabled shingle roof with eaves + ridge, a smoking chimney and a porch lantern
-    const cw = 3.8, cd = 3.2, ch = 2.5, czc = -0.6, hw = cw / 2, hd = cd / 2, doorHalf = 0.72, TT = 0.16, wy = H + ch;
+    const cw = 5.6, cd = 4.8, ch = 3.4, czc = -0.5, hw = cw / 2, hd = cd / 2, doorHalf = 0.82, TT = 0.18, wy = H + ch;
     const wmesh = (sx, sz, w, hh, d, yb) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), wallM); m.position.set(sx, yb === undefined ? H + hh / 2 : yb, sz); m.castShadow = true; g.add(m); };
     wmesh(0, czc - hd, cw, ch, TT);                       // back
     wmesh(-hw, czc, TT, ch, cd); wmesh(hw, czc, TT, ch, cd);   // sides
@@ -660,7 +660,7 @@
       for (let f = 0; f < 4; f++) { const zz = czc - 0.34 + f * 0.225; const fl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), flowerMats[f]); fl.position.set(sx + off, H + 1.06, zz); g.add(fl); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 4), stemMat); st.position.set(sx + off, H + 0.99, zz); g.add(st); }
     }
     // gabled shingle roof (ridge along X) with eave overhang, ridge beam, and gable ends
-    const roofRise = 1.4, oh = 0.5, spanZ = hd + oh, slope = Math.hypot(spanZ, roofRise), rtilt = Math.atan2(roofRise, spanZ);
+    const roofRise = 2.0, oh = 0.6, spanZ = hd + oh, slope = Math.hypot(spanZ, roofRise), rtilt = Math.atan2(roofRise, spanZ);
     for (const dir of [1, -1]) { const plane = new THREE.Mesh(new THREE.BoxGeometry(cw + 2 * oh, 0.14, slope), roofM); plane.position.set(0, wy + roofRise / 2, czc + dir * spanZ / 2); plane.rotation.x = dir * rtilt; plane.castShadow = true; g.add(plane); }
     { const ridge = new THREE.Mesh(new THREE.BoxGeometry(cw + 2 * oh + 0.12, 0.17, 0.17), frameM); ridge.position.set(0, wy + roofRise + 0.03, czc); g.add(ridge); }
     for (const sx of [-hw, hw]) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([sx, wy, czc - hd, sx, wy, czc + hd, sx, wy + roofRise, czc]), 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, gableM)); }
