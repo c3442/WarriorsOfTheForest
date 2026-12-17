@@ -28,6 +28,7 @@
   let bandit = null, banditPos = null, banditBaseY = 0;   // the friendly "Update Keeper" in the UPDATES house
   let nearBandit = false, updatesOpen = false, updatesPanel = null, fPrompt = null;  // his versions menu (press F)
   let wolf = null, wolfPos = null, wolfBaseY = 0, nearWolf = false, classesOpen = false, classesPanel = null;  // CLASSES house wolf shop (press F)
+  let familyActors = [];   // the wolf's family living in the tree house — each idles with a little action
   let giftOpen = false, giftPanel = null, giftPick = null, giftPickName = '', giftRefreshT = 0;   // 🎁 gift a class to a lobby player (press T at the CLASSES house)
   let scholar = null, scholarPos = null, scholarBaseY = 0, nearScholar = false, chaptersOpen = false, chaptersPanel = null;  // CHAPTER house — read the story (press F)
   let were = null, werePos = null, wereBaseY = 0, nearWere = false, talentsOpen = false, talentsPanel = null, talentsView = null;  // TALENTS house — the Talented Werewolf (press F)
@@ -592,7 +593,7 @@
   }
 
   // tree-house dimensions (shared with the walkable-platform math in build())
-  const TH_H = 5.5, TH_DW = 7.5, TH_LADX = 0, TH_LADW = 1.0;   // deck top, deck size; front-centre climbable ladder (x, width)
+  const TH_H = 6, TH_DW = 9, TH_LADX = 0, TH_LADW = 1.1;   // deck top, deck size; front-centre climbable ladder (x, width)
 
   // a cosy climbable tree house (trunk + railed deck + cabin + canopy + planked ramp), optional sign
   function makeTreehouse(label, hollow) {
@@ -631,7 +632,7 @@
 
     // cabin: warm plank walls, framed closed door, glowing windows w/ flower boxes, a SOLID interior,
     // a gabled shingle roof with eaves + ridge, a smoking chimney and a porch lantern
-    const cw = 5.6, cd = 4.8, ch = 3.4, czc = -0.5, hw = cw / 2, hd = cd / 2, doorHalf = 0.82, TT = 0.18, wy = H + ch;
+    const cw = 7, cd = 6, ch = 3.8, czc = -0.4, hw = cw / 2, hd = cd / 2, doorHalf = 0.9, TT = 0.18, wy = H + ch;
     const wmesh = (sx, sz, w, hh, d, yb) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), wallM); m.position.set(sx, yb === undefined ? H + hh / 2 : yb, sz); m.castShadow = true; g.add(m); };
     wmesh(0, czc - hd, cw, ch, TT);                       // back
     wmesh(-hw, czc, TT, ch, cd); wmesh(hw, czc, TT, ch, cd);   // sides
@@ -642,6 +643,34 @@
     // — skipped for hollow houses (e.g. UPDATES) so someone can actually stand inside
     if (!hollow) { const core = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.34, ch - 0.02, cd - 0.34), new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true })); core.position.set(0, H + (ch - 0.02) / 2, czc); core.castShadow = true; g.add(core); }
     if (hollow) { const fl = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.3, 0.08, cd - 0.3), plankDk); fl.position.set(0, H + 0.02, czc); fl.receiveShadow = true; g.add(fl); }   // an actual floor to stand on
+    // furnish the cabin into a kitchen, bedroom & living room (around the central trunk)
+    if (hollow) {
+      const woodM = new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.85, flatShading: true });
+      const dkM = new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.5, metalness: 0.4 });
+      const whiteM = new THREE.MeshStandardMaterial({ color: 0xe9e3d4, roughness: 0.9 });
+      const redM = new THREE.MeshStandardMaterial({ color: 0xb5443f, roughness: 0.95 });
+      const blueM = new THREE.MeshStandardMaterial({ color: 0x3a6a8a, roughness: 0.95 });
+      const rugM = new THREE.MeshStandardMaterial({ color: 0x7a3f4a, roughness: 1 });
+      const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, H + y, czc + z); o.castShadow = true; g.add(o); return o; };
+      // 🍳 KITCHEN — back-left: counter, stove with a pot, wall cabinet
+      box(2.6, 0.9, 0.7, woodM, -2.1, 0.45, -hd + 0.5);
+      box(0.9, 0.9, 0.7, dkM, -0.7, 0.45, -hd + 0.5);
+      { const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.3, 12), dkM); pot.position.set(-0.7, H + 1.05, czc - hd + 0.5); g.add(pot); }
+      box(2.2, 0.6, 0.35, woodM, -2.0, 2.0, -hd + 0.4);
+      // 🛏️ BEDROOM — back-right: bed frame, mattress, blanket, pillow, nightstand+lamp
+      box(1.9, 0.3, 2.4, woodM, 2.2, 0.15, -hd + 1.5);
+      box(1.75, 0.24, 2.25, whiteM, 2.2, 0.42, -hd + 1.5);
+      box(1.75, 0.14, 1.5, blueM, 2.2, 0.56, -hd + 2.2);
+      box(1.45, 0.22, 0.6, whiteM, 2.2, 0.6, -hd + 0.75);
+      box(0.6, 0.6, 0.5, woodM, 3.0, 0.3, -hd + 0.4);
+      { const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), glow); lamp.position.set(3.0, H + 0.78, czc - hd + 0.4); g.add(lamp); }
+      // 🛋️ LIVING ROOM — front-left: rug, sofa, coffee table (keeper stands front-centre, clear of the trunk)
+      box(2.8, 0.05, 2.2, rugM, -1.6, 0.05, hd - 1.6);
+      box(2.2, 0.5, 0.85, redM, -1.8, 0.35, hd - 2.2);        // sofa seat
+      box(2.2, 0.75, 0.22, redM, -1.8, 0.6, hd - 2.6);        // sofa back
+      for (const ax of [-2.8, -0.8]) box(0.22, 0.6, 0.85, redM, ax, 0.5, hd - 2.2);   // sofa arms
+      box(1.0, 0.4, 0.7, woodM, -1.6, 0.2, hd - 1.1);         // coffee table
+    }
     // door frame + a closed plank slab set flush in the doorway
     for (const sx of [-doorHalf, doorHalf]) { const j = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, TT + 0.06), frameM); j.position.set(sx, H + 0.95, czc + hd); g.add(j); }
     { const top = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.16, 0.12, TT + 0.06), frameM); top.position.set(0, H + 1.9, czc + hd); g.add(top); }
@@ -660,7 +689,7 @@
       for (let f = 0; f < 4; f++) { const zz = czc - 0.34 + f * 0.225; const fl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), flowerMats[f]); fl.position.set(sx + off, H + 1.06, zz); g.add(fl); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 4), stemMat); st.position.set(sx + off, H + 0.99, zz); g.add(st); }
     }
     // gabled shingle roof (ridge along X) with eave overhang, ridge beam, and gable ends
-    const roofRise = 2.0, oh = 0.6, spanZ = hd + oh, slope = Math.hypot(spanZ, roofRise), rtilt = Math.atan2(roofRise, spanZ);
+    const roofRise = 2.3, oh = 0.6, spanZ = hd + oh, slope = Math.hypot(spanZ, roofRise), rtilt = Math.atan2(roofRise, spanZ);
     for (const dir of [1, -1]) { const plane = new THREE.Mesh(new THREE.BoxGeometry(cw + 2 * oh, 0.14, slope), roofM); plane.position.set(0, wy + roofRise / 2, czc + dir * spanZ / 2); plane.rotation.x = dir * rtilt; plane.castShadow = true; g.add(plane); }
     { const ridge = new THREE.Mesh(new THREE.BoxGeometry(cw + 2 * oh + 0.12, 0.17, 0.17), frameM); ridge.position.set(0, wy + roofRise + 0.03, czc); g.add(ridge); }
     for (const sx of [-hw, hw]) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([sx, wy, czc - hd, sx, wy, czc + hd, sx, wy + roofRise, czc]), 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, gableM)); }
@@ -936,6 +965,58 @@
   }
   function leaveStartZone() { boxCount = 0; paintBoxCount(); if (hint && !menuOpen) hint.innerHTML = HINT_HTML; }
 
+  // A medieval-but-foresty perimeter wall ringing the lobby clearing: a stone curtain
+  // wall with battlements, round guard towers (conical roofs + green pennants), a
+  // sharpened-log palisade along the base, and mossy patches.
+  function makeLobbyWall() {
+    const g = new THREE.Group();
+    const R = 60, H = 9, N = 56;
+    const stone = new THREE.MeshStandardMaterial({ color: 0x7a7f86, roughness: 1, flatShading: true });
+    const stoneDk = new THREE.MeshStandardMaterial({ color: 0x565b62, roughness: 1, flatShading: true });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3d22, roughness: 1, flatShading: true });
+    const woodDk = new THREE.MeshStandardMaterial({ color: 0x3f2a18, roughness: 1, flatShading: true });
+    const moss = new THREE.MeshStandardMaterial({ color: 0x4a7a35, roughness: 1, flatShading: true });
+    const pennant = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 1, flatShading: true });
+    const roofM = new THREE.MeshStandardMaterial({ color: 0x5a3b2a, roughness: 1, flatShading: true });
+    const pt = (a) => [Math.cos(a) * R, Math.sin(a) * R];
+    // --- stone curtain wall, segment by segment around the circle ---
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const [x0, z0] = pt(a0), [x1, z1] = pt(a1);
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) + 0.6;
+      const ang = Math.atan2(x1 - x0, z1 - z0);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, H, len), stone); seg.position.set(mx, H / 2, mz); seg.rotation.y = ang; seg.castShadow = true; g.add(seg);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.5, len), stoneDk); cap.position.set(mx, H + 0.25, mz); cap.rotation.y = ang; g.add(cap);
+      for (const f of [0.28, 0.72]) {                                  // two merlons (crenellations) per segment
+        const [cx, cz] = pt(a0 + (a1 - a0) * f);
+        const mer = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.1, len * 0.28), stone); mer.position.set(cx, H + 0.95, cz); mer.rotation.y = ang; g.add(mer);
+      }
+      if (i % 3 === 0) {                                               // mossy overgrowth
+        const ms = new THREE.Mesh(new THREE.BoxGeometry(2.6, rnd(1.2, 2.6), rnd(1.6, 4)), moss);
+        ms.position.set(mx * 0.996, rnd(1.2, 3.5), mz * 0.996); ms.rotation.y = ang; g.add(ms);
+      }
+    }
+    // --- round guard towers every 45°: conical roof + green pennant + log band ---
+    for (let t = 0; t < 8; t++) {
+      const a = (t / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = Math.cos(a) * R, z = Math.sin(a) * R, TH = H + 4;
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.7, TH, 10), stone); tower.position.set(x, TH / 2, z); tower.castShadow = true; g.add(tower);
+      for (let k = 0; k < 8; k++) { const ka = (k / 8) * Math.PI * 2; const mer = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 1.0), stone); mer.position.set(x + Math.cos(ka) * 3.35, TH + 0.5, z + Math.sin(ka) * 3.35); g.add(mer); }
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 4.6, 10), roofM); roof.position.set(x, TH + 2.7, z); roof.castShadow = true; g.add(roof);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3, 6), woodDk); pole.position.set(x, TH + 6.0, z); g.add(pole);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 1.7), pennant); flag.position.set(x, TH + 6.4, z + 0.95); g.add(flag);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.0, 1.5, 10), wood); band.position.set(x, 0.95, z); g.add(band);
+    }
+    // --- sharpened-log palisade hugging the inside of the wall (forest fortress look) ---
+    const PR = R - 2.3, PN = 90;
+    for (let i = 0; i < PN; i++) {
+      const a = (i / PN) * Math.PI * 2, x = Math.cos(a) * PR, z = Math.sin(a) * PR;
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 3.4, 6), wood); log.position.set(x, 1.7, z); g.add(log);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.8, 6), woodDk); tip.position.set(x, 3.6, z); g.add(tip);
+    }
+    return g;
+  }
+
   function build() {
     group = new THREE.Group();
     const ground = new THREE.Mesh(new THREE.CircleGeometry(240, 40), new THREE.MeshStandardMaterial({ color: 0x4f9040, roughness: 1 }));
@@ -966,7 +1047,7 @@
       group.add(th);
       if (i === 0) {                          // UPDATES house: the Update Keeper stands on its deck
         const dl = Math.hypot(tx, tz) || 1;
-        const bx = tx + tx / dl * 0.6, bz = tz + tz / dl * 0.6;   // standing INSIDE the hollow cabin, past the doorway
+        const bx = tx - tx / dl * 1.6, bz = tz - tz / dl * 1.6;   // standing INSIDE the hollow cabin, past the doorway
         banditPos = { x: bx, z: bz }; banditBaseY = TH_H;
         bandit = makeBandit();
         bandit.position.set(bx, TH_H, bz);
@@ -975,7 +1056,7 @@
       }
       if (i === 1) {                          // TALENTS house: the Talented Werewolf stands INSIDE
         const dl = Math.hypot(tx, tz) || 1;
-        const rx = tx + tx / dl * 0.6, rz = tz + tz / dl * 0.6;
+        const rx = tx - tx / dl * 1.6, rz = tz - tz / dl * 1.6;
         werePos = { x: rx, z: rz }; wereBaseY = TH_H;
         were = makeWerewolf();
         were.position.set(rx, TH_H, rz);
@@ -984,7 +1065,7 @@
       }
       if (i === 2) {                          // CLASSES house: the class-shop wolf stands INSIDE the cabin
         const dl = Math.hypot(tx, tz) || 1;
-        const wx = tx + tx / dl * 0.6, wz = tz + tz / dl * 0.6;   // past the doorway, inside the hollow cabin
+        const wx = tx - tx / dl * 1.6, wz = tz - tz / dl * 1.6;   // past the doorway, inside the hollow cabin
         wolfPos = { x: wx, z: wz }; wolfBaseY = TH_H;
         wolf = makeWolf();
         wolf.position.set(wx, TH_H, wz);
@@ -993,7 +1074,7 @@
       }
       if (i === 3) {                          // CHAPTER house: the Lorekeeper stands INSIDE, in the old VEHICLES spot
         const dl = Math.hypot(tx, tz) || 1;
-        const sx2 = tx + tx / dl * 0.6, sz2 = tz + tz / dl * 0.6;
+        const sx2 = tx - tx / dl * 1.6, sz2 = tz - tz / dl * 1.6;
         scholarPos = { x: sx2, z: sz2 }; scholarBaseY = TH_H;
         scholar = makeBob();
         scholar.position.set(sx2, TH_H, sz2);
@@ -1006,10 +1087,13 @@
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rnd(-0.35, 0.35), rr = r + rnd(-3, 3);
         const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-        if (Math.hypot(x, z) < 12) continue;
+        const rr2 = Math.hypot(x, z);
+        if (rr2 < 12) continue;
+        if (rr2 > 54 && rr2 < 67) continue;   // keep the tree ring clear of the perimeter wall
         group.add(makeTree(x, z, rnd(0.8, 1.9)));
       }
     }
+    group.add(makeLobbyWall());                 // medieval + foresty perimeter wall
     // no hollow / see-through walls anywhere in the lobby — double-side every mesh material
     group.traverse((o) => {
       if (!o.isMesh) return;
@@ -1162,7 +1246,7 @@
         let wx = (-sin) * hfwd + (cos) * str, wz = (-cos) * hfwd + (-sin) * str;
         const len = Math.hypot(wx, wz) || 1; const sp = (keys.ShiftLeft ? 12 : 7) / 60;
         pos.x += (wx / len) * sp; pos.z += (wz / len) * sp;
-        const r = Math.hypot(pos.x, pos.z); if (r > 215) { pos.x *= 215 / r; pos.z *= 215 / r; }
+        const r = Math.hypot(pos.x, pos.z); if (r > 57) { pos.x *= 57 / r; pos.z *= 57 / r; }   // stop at the perimeter wall (R≈60)
       }
     }
     // standing on the PLAY box? -> open the classic start screen
