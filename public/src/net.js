@@ -344,6 +344,13 @@
     }
     return true;
   };
+  // How many connected teammates there are, and how many of them are asleep.
+  net.remoteCount = function () { return net._conns.length; };
+  net.sleepingRemoteCount = function () {
+    let n = 0;
+    for (const c of net._conns) { const r = net.remote[c.peer]; if (r && r.pose && r.pose.asleep) n++; }
+    return n;
+  };
   net.sendZip = function (idx, zipped) { for (const c of net._conns) { if (c.open) c.send({ t: 'zip', idx, zipped }); } };
   net.sendBuild = function (id, x, z, yaw) { for (const c of net._conns) { if (c.open) c.send({ t: 'build', id, x, z, yaw }); } };
 

@@ -105,7 +105,7 @@
     });
     const axePick = document.getElementById('axePick');
     if (axePick && !axePick.childElementCount) {
-      const COLORS = [['#8a8f96', 0x8a8f96], ['#202428', 0x202428], ['#d23a3a', 0xd23a3a], ['#e5352b', 0xe5352b], ['#f266b0', 0xf266b0], ['#9b4dca', 0x9b4dca], ['#25cdd6', 0x25cdd6], ['#3a6fd0', 0x3a6fd0], ['#7fc8ff', 0x7fc8ff], ['#1f3a8a', 0x1f3a8a], ['#4e9c3a', 0x4e9c3a], ['#f2f2f2', 0xf2f2f2], ['#6b4a2b', 0x6b4a2b]];
+      const COLORS = [['#8a8f96', 0x8a8f96], ['#202428', 0x202428], ['#d23a3a', 0xd23a3a], ['#e5352b', 0xe5352b], ['#f266b0', 0xf266b0], ['#9b4dca', 0x9b4dca], ['#25cdd6', 0x25cdd6], ['#3a6fd0', 0x3a6fd0], ['#7fc8ff', 0x7fc8ff], ['#1f3a8a', 0x1f3a8a], ['#4e9c3a', 0x4e9c3a], ['#f2f2f2', 0xf2f2f2], ['#6b4a2b', 0x6b4a2b], ['#ffd23a', 0xffd23a], ['#ff8c1a', 0xff8c1a], ['#a4e130', 0xa4e130], ['#7ef2c6', 0x7ef2c6], ['#1fb6a6', 0x1fb6a6], ['#ff7a5c', 0xff7a5c], ['#a01024', 0xa01024], ['#c9a0ff', 0xc9a0ff], ['#8fd6ff', 0x8fd6ff], ['#ff9ec4', 0xff9ec4], ['#1f9e5a', 0x1f9e5a], ['#a86b2e', 0xa86b2e], ['#ff2e9a', 0xff2e9a], ['#39ff6a', 0x39ff6a], ['#00e0d0', 0x00e0d0], ['#7a2f6b', 0x7a2f6b], ['#9aa7b4', 0x9aa7b4], ['#fff4d6', 0xfff4d6], ['#14161a', 0x14161a]];
       COLORS.forEach(([css, hex], i) => {
         const sw = document.createElement('button');
         sw.className = 'swatch' + (i === 0 ? ' sel' : '');
@@ -129,8 +129,8 @@
         el.appendChild(sw);
       });
     };
-    const WOODS = [['#7a4a24', 0x7a4a24], ['#5a3a22', 0x5a3a22], ['#b5853f', 0xb5853f], ['#e5352b', 0xe5352b], ['#3a6fd0', 0x3a6fd0], ['#4e9c3a', 0x4e9c3a], ['#9b4dca', 0x9b4dca], ['#f266b0', 0xf266b0], ['#202428', 0x202428], ['#f2f2f2', 0xf2f2f2]];
-    const SHAFTS = [['#e6c54a', 0xe6c54a], ['#f2f2f2', 0xf2f2f2], ['#e5352b', 0xe5352b], ['#25cdd6', 0x25cdd6], ['#9b4dca', 0x9b4dca], ['#4e9c3a', 0x4e9c3a], ['#3a6fd0', 0x3a6fd0], ['#f266b0', 0xf266b0], ['#ff8c1a', 0xff8c1a], ['#202428', 0x202428]];
+    const WOODS = [['#7a4a24', 0x7a4a24], ['#5a3a22', 0x5a3a22], ['#b5853f', 0xb5853f], ['#e5352b', 0xe5352b], ['#3a6fd0', 0x3a6fd0], ['#4e9c3a', 0x4e9c3a], ['#9b4dca', 0x9b4dca], ['#f266b0', 0xf266b0], ['#202428', 0x202428], ['#f2f2f2', 0xf2f2f2], ['#8a8f96', 0x8a8f96], ['#ffd23a', 0xffd23a], ['#ff8c1a', 0xff8c1a], ['#a4e130', 0xa4e130], ['#7ef2c6', 0x7ef2c6], ['#1fb6a6', 0x1fb6a6], ['#ff7a5c', 0xff7a5c], ['#a01024', 0xa01024], ['#c9a0ff', 0xc9a0ff], ['#8fd6ff', 0x8fd6ff], ['#ff9ec4', 0xff9ec4], ['#1f9e5a', 0x1f9e5a], ['#a86b2e', 0xa86b2e], ['#ff2e9a', 0xff2e9a], ['#39ff6a', 0x39ff6a], ['#00e0d0', 0x00e0d0], ['#7a2f6b', 0x7a2f6b], ['#9aa7b4', 0x9aa7b4], ['#fff4d6', 0xfff4d6], ['#14161a', 0x14161a]];
+    const SHAFTS = [['#e6c54a', 0xe6c54a], ['#f2f2f2', 0xf2f2f2], ['#e5352b', 0xe5352b], ['#25cdd6', 0x25cdd6], ['#9b4dca', 0x9b4dca], ['#4e9c3a', 0x4e9c3a], ['#3a6fd0', 0x3a6fd0], ['#f266b0', 0xf266b0], ['#ff8c1a', 0xff8c1a], ['#202428', 0x202428], ['#ffd23a', 0xffd23a], ['#a4e130', 0xa4e130], ['#7ef2c6', 0x7ef2c6], ['#1fb6a6', 0x1fb6a6], ['#ff7a5c', 0xff7a5c], ['#a01024', 0xa01024], ['#c9a0ff', 0xc9a0ff], ['#8fd6ff', 0x8fd6ff], ['#ff9ec4', 0xff9ec4], ['#1f9e5a', 0x1f9e5a], ['#ff2e9a', 0xff2e9a], ['#39ff6a', 0x39ff6a], ['#00e0d0', 0x00e0d0], ['#7a2f6b', 0x7a2f6b], ['#9aa7b4', 0x9aa7b4], ['#fff4d6', 0xfff4d6], ['#8a8f96', 0x8a8f96], ['#14161a', 0x14161a]];
     mkPick('bowPick', WOODS, W.player.bowColor, (h) => { W.player.bowColor = h; });
     mkPick('arrowPick', SHAFTS, W.player.arrowColor, (h) => { W.player.arrowColor = h; });
 
@@ -141,7 +141,7 @@
       W.net.myName = myName();
       setStatus('Creating room…');
       W.net.host({
-        onCode: (code) => setStatus('Your code: <b>' + code + '</b><br>Share it, then press ENTER FOREST. Friends can JOIN anytime.'),
+        onCode: (code) => setStatus('Your code: <b>' + code + '</b><br>Share it, then press ENTER FOREST. <b>Unlimited</b> friends can JOIN anytime.'),
         onStatus: (m) => setStatus(m),
         onPeer: () => W.hud.toast('A friend joined! 🧍'),
       });
@@ -224,10 +224,14 @@
       if (role === 'client') { timeOfDay = W.net.time; day = W.net.day; }
       else { timeOfDay += dt; }
 
-      // sleeping in a tent skips the night to dawn — but only after the full ~5s
-      // (host/solo own the clock; in co-op every connected player must be ready too)
-      if (role !== 'client' && W.player.sleepReady() && W.world.isNight()) {
-        if (!role || W.net.allRemoteSleeping()) {
+      // sleeping in a tent/bed skips the night to dawn — but only after the full ~5s.
+      // Solo: just you. Co-op: ANY 2 teammates asleep is enough (you don't need the
+      // whole party), so a big lobby can still rest. The host owns the clock.
+      if (role !== 'client' && W.world.isNight()) {
+        const total = 1 + (role ? W.net.remoteCount() : 0);
+        const sleepers = (W.player.sleepReady() ? 1 : 0) + (role ? W.net.sleepingRemoteCount() : 0);
+        const need = total <= 1 ? 1 : Math.min(2, total);   // 2 sleepers skip the night
+        if (sleepers >= need) {
           const base = Math.floor(timeOfDay / C.DAY_LENGTH);
           timeOfDay = (base + 0.92) * C.DAY_LENGTH;     // jump just past night's end
         }

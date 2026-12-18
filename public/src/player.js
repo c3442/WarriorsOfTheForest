@@ -1858,7 +1858,7 @@
   };
 
   // K: lie down in a tent. Takes ~5s; you may hug a stuffie for a cosy bonus.
-  // The night only skips once you're done (and in co-op, everyone is).
+  // The night only skips once you're done (and in co-op, any 2 teammates are asleep).
   player.sleep = function () {
     if (!player.alive || player.downed || !player.active) return;
     if (player.sleeping) { player.wake(true); return; }   // press again to get up early
