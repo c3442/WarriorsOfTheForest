@@ -25,8 +25,8 @@
     gunslinger: {
       id: 'gunslinger', stars: 3, name: 'Gunslinger', emoji: '🤠', cost: 0, free: true,
       blurb: 'Hold attack to fire alternating pistols.',
-      perks: ['75 HP · 1.5× movement speed', 'Dual pistols · 30 body damage · 40 headshot damage', '12 shots · 120 rounds · 1.9s reload', 'Lv3 · 50% faster pistols', 'Lv3 · T for 3× pistol speed for 10 seconds · 15s cooldown from activation · Shift+T to tame'],
-      spawnHealth: 75, speedMult: 1.5, deagle: 120,
+      perks: ['75 HP · 1.5× movement speed', 'Dual pistols · 30 body damage · 40 headshot damage', '30 loaded · 420 spare · 450 total · 1.9s reload', 'Lv3 · 50% faster pistols', 'Lv3 · T for 3× pistol speed for 10 seconds · 15s cooldown from activation · Shift+T to tame'],
+      spawnHealth: 75, speedMult: 1.5, deagle: 450,
     },
     soldier: {
       id: 'soldier', stars: 2, name: 'Soldier', emoji: '🪖', cost: 50,

@@ -636,6 +636,9 @@
     player.weaponRest = w.userData.rest;
     player.weaponHome = w.userData.home;
     player.currentWeapon = which;
+    if (capacity(which)) player.lastGun = which;
+    // Load once on first equip so the HUD shows the actual split before firing.
+    if (capacity(which) && player.gunMag[which] == null) fillMag(which);
     player.swing = undefined;
     w.rotation.copy(w.userData.rest);
     w.position.copy(w.userData.home);
@@ -958,12 +961,12 @@
     else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
     player.popDamage(root.position, dmg);
   }
-  // --- Magazines & reloading: revolver 6 · rifle 30 · shotgun 8 · dual pistols 12 ----
+  // --- Magazines & reloading: revolver 6 · rifle 30 · shotgun 8 · dual pistols 30 ----
   const MAG = { deagle: 6, rifle: 30, shotgun: 8 };
   const RELOAD_SEC = 3.2;
   function gunReserve(w) { return w === 'deagle' ? player.deagleRounds : w === 'rifle' ? player.rounds : player.shells; }
   function setGunReserve(w, v) { if (w === 'deagle') player.deagleRounds = v; else if (w === 'rifle') player.rounds = v; else player.shells = v; }
-  function capacity(w) { return w === 'deagle' && player.gunslingerLevel ? 12 : MAG[w]; }
+  function capacity(w) { return w === 'deagle' && player.gunslingerLevel ? 30 : MAG[w]; }
   function magCount(w) { const m = player.gunMag || (player.gunMag = {}); return m[w] | 0; }
   function fillMag(w) {                                   // instant top-up from the spare reserve
     const m = player.gunMag || (player.gunMag = {});
@@ -983,6 +986,17 @@
   function spendRound(w) { const m = player.gunMag; m[w] = (m[w] | 0) - 1; }
   function refundRound(w) { const m = player.gunMag || (player.gunMag = {}); m[w] = Math.min(capacity(w), (m[w] | 0) + 1); }
   function ammoLabel(w) { return magCount(w) + '/' + capacity(w) + (gunReserve(w) > 0 ? '  (' + gunReserve(w) + ' spare)' : ''); }
+  player.ammoWeapon = function () {
+    if (capacity(player.currentWeapon)) return player.currentWeapon;
+    if (player[OWN_FLAG[player.lastGun]]) return player.lastGun;
+    return Object.keys(MAG).find(w => player[OWN_FLAG[w]]);
+  };
+  player.ammoStatus = function () {
+    const w = player.ammoWeapon();
+    if (!w) return '';
+    const loading = player.reloading && player.reloadW === w;
+    return (loading ? 'Reloading' : 'Loaded') + ' ' + magCount(w) + '/' + capacity(w) + '   ·   Spare ' + gunReserve(w);
+  };
   player.reload = function () {
     const w = player.currentWeapon; if (!capacity(w) || player.reloading) return;
     if (magCount(w) >= capacity(w)) { if (W.hud) W.hud.toast('Magazine full 🔫'); return; }
@@ -1023,7 +1037,6 @@
         if (Math.hypot(e.group.position.x - hitPos.x, e.group.position.z - hitPos.z) < 3) applyShot(e.group, 4);
       }
     }
-    W.hud.toast('💥 BOOM — ' + ammoLabel('shotgun'));
   }
 
   // The rifle: a fast, long-range precision shot — single target, high damage, with a muzzle tracer.
@@ -1077,7 +1090,6 @@
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
     player.scene.add(tracer);
     setTimeout(() => player.scene.remove(tracer), 70);
-    W.hud.toast('🎯 ' + ammoLabel('rifle'));
   }
 
   // The Mage's arcane scepter: an infinite magic bolt — 50 dmg, 150 on a headshot.
@@ -1157,7 +1169,6 @@
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.clone().normalize());
     player.scene.add(tracer);
     setTimeout(() => player.scene.remove(tracer), 70);
-    W.hud.toast('🔫 ' + ammoLabel('deagle'));
   }
 
   // The bow: looses a coloured arrow that flies and hits a foe.
@@ -3490,7 +3501,7 @@
       alive: true, downed: false, bleedT: 0, bandaids: 0, ghost: false, ghostT: 0,
       sleeping: false, sleepT: 0, hugStuffie: null, building: null, invOpen: false,
       sitting: false, _seat: null, _seatHint: false,
-      hasShotgun: false, shells: 0, gunMag: {}, reloading: false, reloadT: 0, reloadW: null, hasRifle: false, rounds: 0, hasBow: false, arrowCount: 0, saplings: 0,
+      lastGun: null, hasShotgun: false, shells: 0, gunMag: {}, reloading: false, reloadT: 0, reloadW: null, hasRifle: false, rounds: 0, hasBow: false, arrowCount: 0, saplings: 0,
       hasDeagle: false, deagleRounds: 0, hasFists: true, hasAxe: false, wolfMeat: 0, cookedMeat: 0, chips: 0,
       health: 100, stamina: 100, hunger: 100, thirst: 100,
       bottle: 5, bottleMax: 5, berries: 0, wood: START_WOOD, kills: 0, banditKills: 0, treelingCoins: 0, vy: 0,

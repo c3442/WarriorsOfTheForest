@@ -21,7 +21,7 @@
   let countOpen = false, countEl = null;                     // the "how many players 1-5" picker + 30s countdown
   let lockedIn = false, joined = 0;                          // step in a box -> locked in (can't leave); press J to leave the party
   let myBox = -1, coopStarting = false, joinWait = false;    // shared party boxes: which box I'm in, whether a co-op start is underway, and if I'm waiting on a host
-  const HUD_IDS = ['minimap', 'stats', 'res', 'hotbar', 'info', 'tpVillage', 'cross', 'ownBar'];
+  const HUD_IDS = ['minimap', 'stats', 'res', 'hotbar', 'gunAmmo', 'info', 'tpVillage', 'cross', 'ownBar'];
   const hudPrev = {};
   const keys = {};
   let lobbyPlats = [];                            // walkable decks + ramps (tree houses)
@@ -1490,7 +1490,7 @@
       // failsafe: never trap the player — restore the plain menu
       const menu = document.getElementById('menu'); if (menu) menu.style.display = '';
       const ov = document.getElementById('startOverlay'); if (ov) ov.classList.remove('lobby');
-      const HUD = ['minimap', 'stats', 'res', 'hotbar', 'info', 'tpVillage', 'cross', 'ownBar'];
+      const HUD = ['minimap', 'stats', 'res', 'hotbar', 'gunAmmo', 'info', 'tpVillage', 'cross', 'ownBar'];
       HUD.forEach((id) => { const el = document.getElementById(id); if (el) el.style.display = ''; });
     }
   }, 150);

@@ -39,6 +39,8 @@
     .mpill:active{background:rgba(120,160,90,.85);transform:scale(.96);}
     .mpill .e{font-size:20px;line-height:1;}
     #mMore{position:fixed;right:10px;bottom:26px;z-index:7;}
+    #gunAmmo{bottom:80px;right:10px;font-size:13px;padding:3px 7px;}
+    #gunAmmo::before{display:inline;margin-right:8px;}
   `;
   document.head.appendChild(style);
 

@@ -42,10 +42,17 @@
       cell.appendChild(num); cell.appendChild(ic); cell.appendChild(ammo);
       hb.appendChild(cell); hud._hb.push({ cell, ic, ammo });
     }
+    els.ammo = $('gunAmmo');
   };
   hud.refreshHotbar = function () {
     const p = W.player; if (!hud._hb || !p || !p.hotbar) return;
-    const ammoFor = { deagle: p.deagleRounds + (p.gunMag?.deagle || 0), shotgun: p.shells, rifle: p.rounds, bow: p.arrowCount };
+    const status = p.ammoStatus();
+    if (els.ammo.textContent !== status) els.ammo.textContent = status;
+    const weapon = p.ammoWeapon();
+    const name = weapon === 'deagle' ? (p.gunslingerLevel ? 'Dual pistols' : 'Revolver') : weapon === 'rifle' ? 'Rifle' : 'Shotgun';
+    if (els.ammo.dataset.weapon !== name) els.ammo.dataset.weapon = name;
+    els.ammo.hidden = !status;
+    const ammoFor = { deagle: p.deagleRounds + (p.gunMag?.deagle || 0), shotgun: p.shells + (p.gunMag.shotgun || 0), rifle: p.rounds + (p.gunMag.rifle || 0), bow: p.arrowCount };
     for (let i = 0; i < 10; i++) {
       const s = p.hotbar[i], c = hud._hb[i], owned = p.slotOwned(s);
       c.ic.textContent = s && s.key === 'axe' && p.berserkerLevel ? '🪓🪓' : s && s.key === 'deagle' && p.gunslingerLevel ? '🔫🔫' : s ? s.ic : '';

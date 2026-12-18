@@ -87,6 +87,12 @@
   /* Minecraft-style hotbar */
   #hotbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;
     padding:5px;background:rgba(20,20,20,.55);border:2px solid #1c1c1c;border-radius:4px;}
+  #gunAmmo{position:fixed;right:16px;bottom:14px;z-index:4;text-align:right;
+    white-space:pre;pointer-events:none;background:rgba(12,18,12,.92);color:#ffe08a;border:1px solid #ffe08a66;
+    padding:6px 12px;border-radius:6px;font:bold 15px/1.2 'Trebuchet MS',sans-serif;font-variant-numeric:tabular-nums;}
+  #gunAmmo::before{content:attr(data-weapon);display:block;color:#fff;font-size:12px;margin-bottom:3px;}
+  @media(max-width:1000px){#gunAmmo{bottom:84px;right:10px;padding:5px 9px;font-size:14px;}}
+
   .mcslot{position:relative;width:50px;height:50px;background:#3a3a3a;border:2px solid #8b8b8b;
     border-right-color:#fff8;border-bottom-color:#fff8;display:flex;align-items:center;justify-content:center;}
   .mcslot .ic{font-size:26px;line-height:1;}
@@ -210,6 +216,7 @@
   <div>🪙 Treeling <b id="coinNum" style="color:#ffd76b">0</b></div>
 </div>
 
+<div id="gunAmmo" hidden></div>
 <!-- Minecraft-style hotbar -->
 <div id="hotbar">
   <div class="slot"><span class="ic" id="weaponIc">🪓</span></div>
@@ -363,17 +370,17 @@
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="src/utils.js?v=190"></script>
 <script src="src/sfx.js?v=190"></script>
-<script src="src/classes.js?v=195"></script>
+<script src="src/classes.js?v=198"></script>
 <script src="src/world.js?v=190"></script>
-<script src="src/player.js?v=197"></script>
+<script src="src/player.js?v=199"></script>
 <script src="src/enemies.js?v=190"></script>
 <script src="src/critters.js?v=190"></script>
 <script src="src/coins.js?v=190"></script>
 <script src="src/net.js?v=190"></script>
-<script src="src/hud.js?v=192"></script>
-<script src="src/lobby.js?v=195"></script>
+<script src="src/hud.js?v=199"></script>
+<script src="src/lobby.js?v=199"></script>
 <script src="src/main.js?v=190"></script>
-<script src="src/mobile.js?v=197"></script>
+<script src="src/mobile.js?v=199"></script>
 <script src="src/upgrades.js?v=194"></script>
 <script src="src/autoshoot.js?v=190"></script>
 <script src="src/builder.js?v=190"></script>
