@@ -44,7 +44,7 @@
     // immediate one-off effects
     if (key === 'tough') p.armor *= 0.85;                 // permanent 15% damage cut
     if (key === 'pack') { p.berryMax += 3; p.bottleMax += 3; }
-    if (key === 'vitality') p.health = Math.min(100, p.health + 20);
+    if (key === 'vitality') p.health = Math.min(p.maxHealth || 100, p.health + 20);
     applyDerived();
     W.hud.toast(def.emoji + ' ' + def.name + ' → Lv ' + p.up[key] + '!');
     refresh();
@@ -102,7 +102,7 @@
     const p = P();
     if (p && p.alive && p.active && dt > 0) {
       // Vitality: passive regen
-      if (p.up && p.up.vitality > 0 && p.health < 100) p.health = Math.min(100, p.health + p.up.vitality * 1.4 * dt);
+      if (p.up && p.up.vitality > 0 && p.health < (p.maxHealth || 100)) p.health = Math.min(p.maxHealth || 100, p.health + p.up.vitality * 1.4 * dt);
       // Arrow turrets: auto-fire at the nearest foe in range
       const foes = (W.enemies && W.enemies.list) || [];
       for (const t of turrets) {

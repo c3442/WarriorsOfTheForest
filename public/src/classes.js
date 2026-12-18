@@ -16,6 +16,18 @@
       perks: ['Balanced health & speed', '50% chance to revive on death ✨'],
       reviveChance: 0.5,
     },
+    berserker: {
+      id: 'berserker', stars: 3, name: 'Berserker', emoji: '🪓', cost: 0, free: true,
+      blurb: 'Fight harder as your health falls. One guaranteed revive per run.',
+      perks: ['50 max HP at every level · +1% damage per 1% HP missing', 'Revive once at half HP', 'Co-op teammates deal 20% more damage', 'Lv3 · T to leap high · Shift+T to tame'],
+      spawnHealth: 50,
+    },
+    gunslinger: {
+      id: 'gunslinger', stars: 3, name: 'Gunslinger', emoji: '🤠', cost: 0, free: true,
+      blurb: 'Hold attack to fire alternating pistols.',
+      perks: ['Dual pistols · 12 shots per reload · 120 rounds', 'Lv3 · 50% faster pistols', 'Lv3 · T for 3× pistol speed for 10 seconds · Shift+T to tame'],
+      deagle: 120,
+    },
     soldier: {
       id: 'soldier', stars: 2, name: 'Soldier', emoji: '🪖', cost: 50,
       blurb: 'A trained rifleman with a computer-perfect trigger finger — tough, but no sprinter.',
@@ -162,7 +174,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['hades', 'lubu', 'soldier', 'paladin', 'medic', 'valkyrie', 'lumberjack', 'mage', 'vampire', 'werewolf', 'scout', 'ninja', 'ranger', 'juggernaut', 'engineer', 'king', 'hunter', 'president', 'ares'];   // the shop list (villager is the free default)
+  const ORDER = ['berserker', 'gunslinger'];
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -224,17 +236,16 @@
   // start with no coins — earn them all by killing bandits (5 kills = 1 coin)
   if (LS.getItem(KEY_COINS) == null) LS.setItem(KEY_COINS, '0');
 
-  // 🚫 Classes temporarily DISABLED: the Class Wolf shop shows nothing and everyone
-  //    plays the default Survivor. All class code is kept — flip this to false to restore them.
-  const CLASSES_OFF = true;
+  // Keep retired classes and their saved progress dormant.
+  const available = id => id === 'villager' || ORDER.includes(id);
 
   const classes = (W.classes = {
-    DEFS, ORDER: CLASSES_OFF ? [] : ORDER,
+    DEFS, ORDER,
     coins() { return OWNER ? 999999999 : num(KEY_COINS, 0); },   // owner: effectively infinite
     setCoins(n) { LS.setItem(KEY_COINS, String(Math.max(0, n | 0))); },
     addCoins(n) { const v = classes.coins() + (n | 0); classes.setCoins(v); return v; },
     owned(id) {
-      if (!DEFS[id]) return false;
+      if (!available(id)) return false;
       if (id === 'villager' || DEFS[id].free) return true;   // free starter class
       if (OWNER) return true;                                 // the maker owns every class
       if (id === 'kawaii') return isSophia();                 // 🥚 secret: Sophia only
@@ -243,10 +254,10 @@
     },
     setName(n) { curName = n || ''; },                 // lobby feeds the live name box here
     secretUnlocked() { return isSophia() || isVivian(); },   // any secret unlocked by the current name
-    secretList() { if (CLASSES_OFF) return []; const o = []; if (isSophia()) o.push('kawaii'); if (isVivian()) o.push('catmaster'); return o; },   // which secret ids the current name unlocks
+    secretList() { return []; },
     // --- class levels: Lv1 base, Lv2 = 2x price, Lv3 = 5x price, each way stronger ---
     level(id) { if (id === 'president') return 3; let m; try { m = JSON.parse(LS.getItem(KEY_LVLS) || '{}'); } catch (e) { m = {}; } return Math.max(1, Math.min(3, m[id] || 1)); },   // 👑 President is always max level
-    upgradeCost(id) { const d = DEFS[id]; if (!d) return null; const lv = classes.level(id); if (lv >= 3) return null; const base = d.cost || 100; return base * (lv === 1 ? 2 : 5); },
+    upgradeCost(id) { const d = DEFS[id]; if (!d) return null; const lv = classes.level(id); if (lv >= 3) return null; if (d.free && ORDER.includes(id)) return 0; const base = d.cost || 100; return base * (lv === 1 ? 2 : 5); },
     upgrade(id) {
       const d = DEFS[id]; if (!d) return { ok: false, reason: 'unknown' };
       if (!classes.owned(id)) return { ok: false, reason: 'notowned' };
@@ -262,7 +273,7 @@
     activeSlot: 0,
     setActiveSlot(i) { classes.activeSlot = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0)); },
     slots() { return rawSlots().map((id) => (id && DEFS[id] && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
-    equippedIds() { if (CLASSES_OFF) return []; const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },   // off → nobody is equipped → Survivor
+    equippedIds() { const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },   // off → nobody is equipped → Survivor
     slotOf(id) { return classes.slots().indexOf(id); },
     isEquipped(id) { return classes.slots().indexOf(id) >= 0; },
     setSlot(i, id) {
@@ -275,7 +286,7 @@
       return true;
     },
     clearSlot(i) { return classes.setSlot(i, null); },
-    selected() { if (CLASSES_OFF) return 'villager'; const a = classes.slots(); const s = a[0] || classes.equippedIds()[0]; return s && DEFS[s] ? s : 'villager'; },   // primary (slot 0) — back-compat
+    selected() { const a = classes.slots(); const s = a[0] || classes.equippedIds()[0]; return s && DEFS[s] ? s : 'villager'; },   // primary (slot 0) — back-compat
     select(id) { if (!classes.owned(id) || !secretOk(id)) return false; return classes.setSlot(classes.activeSlot, id); },   // equip into the active slot
     // Try to buy a class. Returns {ok, reason, need}.
     buy(id) {
@@ -289,7 +300,7 @@
       return { ok: true };
     },
     // Unlock a class for FREE (used by the lobby gifting system — the giver already paid).
-    grant(id) { if (!DEFS[id]) return false; const s = ownedSet(); s.add(id); saveOwned(s); return true; },
+    grant(id) { if (!available(id)) return false; const s = ownedSet(); s.add(id); saveOwned(s); return true; },
     // Apply the selected class to a freshly-initialised player object.
     applyToPlayer(p) {
       if (!p) return null;
@@ -298,6 +309,12 @@
       const d = mergeDefs(ids);       // merged, "upgrade wins"; single class -> that class's values
       p.multiClasses = ids.slice();   // the classes you actually have equipped
       p.playerClass = d.id;
+      p.berserkerLevel = ids.includes('berserker') ? classes.level('berserker') : 0;
+      p.gunslingerLevel = ids.includes('gunslinger') ? classes.level('gunslinger') : 0;
+      p.rageRevive = !!p.berserkerLevel;
+      p.rapidUntil = 0;
+      p.nextLeft = false;
+      p.pistolHeld = false;
       if (d.id !== 'villager') p.skin = d.id;   // every class wears its own skin (villager keeps the boy/girl pick)
       p.speedMult = d.speedMult || 1;
       p.sightMult = d.sightMult || 1;
@@ -347,7 +364,7 @@
       p.knightSummons = d.knights || 0;
       p.treelingCoins = classes.coins();   // seed the in-game counter from the saved wallet
       if (OWNER) { p.wood = 999999; p.ownerInfinite = true; }   // maker perk: effectively infinite wood (shown as ∞)
-      p.reviveChance = d.reviveChance || 0;         // Survivor: chance to cheat death
+      p.reviveChance = p.berserkerLevel ? 0 : (d.reviveChance || 0);         // Survivor: chance to cheat death
       p.isEngineer = !!d.engineer;                  // Engineer: fortify the base on spawn
       p.isAres = !!d.ares;                          // Ares: war-god who grows per kill + Spartan phalanx
       p.spartanCap = d.spartans || 0;              // max Spartans Ares can field
@@ -356,7 +373,8 @@
       if (lvl > 1) {
         const hb = lvl === 2 ? 1.8 : 3.2;           // health & summon boost
         const sb = lvl === 2 ? 1.3 : 1.7;           // speed boost
-        p.maxHealth = Math.round(p.maxHealth * hb); p.health = p.maxHealth;
+        if (!p.berserkerLevel) p.maxHealth = Math.round(p.maxHealth * hb);
+        p.health = p.maxHealth;
         if (p.speedMult) p.speedMult *= sb;
         if (p.knightSummons) p.knightSummons = Math.round(p.knightSummons * hb);
         if (p.spartanCap) p.spartanCap = Math.round(p.spartanCap * hb);
@@ -366,7 +384,7 @@
       }
       if (p.isVampire) { const vm = lvl === 1 ? 1 : (lvl === 2 ? 1.8 : 3.2); p._vampDayHp = Math.round(5000 * vm); p._vampNightHp = Math.round(15000 * vm); }
       // multiclass: start holding the PRIMARY (slot-1) class's weapon if it grants one
-      const pw = classWeapon(ids[0]); if (pw) p.currentWeapon = pw;
+      const pw = p.gunslingerLevel ? 'deagle' : classWeapon(ids[0]); if (pw) p.currentWeapon = pw;
       return d;
     },
   });

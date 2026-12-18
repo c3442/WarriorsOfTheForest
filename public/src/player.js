@@ -81,7 +81,7 @@
     window.addEventListener('keydown', (e) => {
       player.keys[e.code] = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (e.code === 'KeyQ' && !e.repeat) player.pressAttack();
+      if (e.code === 'KeyQ' && !e.repeat) player.pressAttack(true);
       if (e.code === 'KeyX') player.switchWeapon();
       if (e.code === 'KeyE') player.eat();
       if (e.code === 'KeyF') player.interactF();
@@ -113,7 +113,9 @@
       // Lü Bu: N arms ability mode; then 1/2 unleash Sweep / Unrivaled Strength
       if (player.lubu && e.code === 'KeyN' && !e.repeat && !player.buildOpen && !player.craftOpen) { player.toggleLubuAbilities(); e.stopImmediatePropagation(); return; }
       if (player.lubu && player.lubuArmed && !player.craftOpen && !player.buildOpen && /^Digit[12]$/.test(e.code)) { player.lubuCast(+e.code.slice(5)); e.stopImmediatePropagation(); return; }
-      if (e.code === 'KeyT' && player.active) W.critters.tryTame(player.pos);
+      if (e.code === 'KeyT' && !e.repeat && player.active && player.alive && !player.ghost && !player.downed) {
+        if (e.shiftKey || !player.useClassAbility()) W.critters.tryTame(player.pos);
+      }
       if (e.code === 'KeyJ') { if (!(W.sack && W.sack.pocketLookedAt && W.sack.pocketLookedAt())) W.hud.showKeyHelp(true); }   // pocket the item you're eyeing, else show controls
       if (e.code === 'KeyI') player.toggleInventory();
       if (e.code === 'KeyC') {
@@ -154,11 +156,12 @@
         else if (e.button === 2) player.cancelBuild();
         return;
       }
-      if (e.button === 0 && player.active) player.pressAttack();
+      if (e.button === 0 && player.active) player.pressAttack(true);
     });
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) player.releaseAttack();          // loose the bow on release
     });
+    window.addEventListener('blur', () => { player.pistolHeld = false; });
     window.addEventListener('contextmenu', (e) => { if (player.building) e.preventDefault(); });
 
     // Trackpad / mouse move = look around. Captured so you can turn freely (no edge-stop).
@@ -500,6 +503,11 @@
     g.userData.home = g.position.clone();
     camera.add(g);
     player.deagle = g;
+    const left = player.leftPistol = g.clone();
+    left.position.x *= -1;
+    left.userData.home = left.position.clone();
+    left.userData.rest = left.rotation.clone();
+    camera.add(left);
   }
 
   function buildBow(camera) {
@@ -610,6 +618,8 @@
     if (player.shotgun) player.shotgun.visible = which === 'shotgun';
     if (player.rifle) player.rifle.visible = which === 'rifle';
     if (player.deagle) player.deagle.visible = which === 'deagle';
+    player.pistolHeld = false;
+    player.leftPistol.visible = which === 'deagle' && !!player.gunslingerLevel;
     if (player.bow) player.bow.visible = which === 'bow';
     const w = objs[which];
     player.weapon = w;
@@ -643,7 +653,7 @@
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: '🔫 Revolver' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: player.gunslingerLevel ? '🔫 Dual pistols' : '🔫 Revolver' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -722,12 +732,38 @@
 
   // Press/release routing: the bow draws on hold & looses on release; everything
   // else swings/fires immediately on press.
-  player.pressAttack = function () {
+  player.useClassAbility = function () {
+    const leap = player.berserkerLevel >= 3;
+    const rapid = player.gunslingerLevel >= 3;
+    if (leap && player.grounded && !player.sleeping && !player.sitting) {
+      player.vy = JUMP * 1.6;
+      player.grounded = false;
+    }
+    if (rapid && player._t >= player.rapidUntil) {
+      player.rapidUntil = player._t + 10;
+      W.hud.banner('🤠 QUICK DRAW', '3× pistol fire for 10 seconds', '#ffcf5c');
+    }
+    return leap || rapid;
+  };
+
+  function damageMultiplier() {
+    const ally = W.net && (W.net.role === 'host'
+      ? Object.values(W.net.remote).some(r => r.pose && r.pose.berserker)
+      : W.net.role === 'client' && W.net.allyBerserker);
+    const rage = player.berserkerLevel ? 2 - U.clamp(player.health / player.maxHealth, 0, 1) : 1;
+    return (player.teamMult || 1) * rage * (ally ? 1.2 : 1);
+  }
+
+  player.pressAttack = function (held) {
     if (!player.alive || !player.active || player.ghost) return;   // ghosts can't attack
     if (player.currentWeapon === 'bow') player.startDraw();
-    else player.attack();
+    else {
+      if (held && player.gunslingerLevel && player.currentWeapon === 'deagle') player.pistolHeld = true;
+      player.attack();
+    }
   };
   player.releaseAttack = function () {
+    player.pistolHeld = false;
     if (player.currentWeapon === 'bow') player.releaseDraw();
   };
 
@@ -764,9 +800,13 @@
     if (!player.alive || !player.active) return;
     const now = player._t;
     let cd = player.currentWeapon === 'scythe' ? 1.1 : ATTACK_CD;   // the scythe swings slow but hits like a truck
+    if (player.currentWeapon === 'deagle' && player.gunslingerLevel) {
+      cd = player.gunslingerLevel >= 3 ? 0.2 : 0.3;
+      if (now < player.rapidUntil) cd /= 3;
+    }
     cd /= (player.attackSpeedMult || 1);                  // Lü Bu: permanent +25% attack speed
     if ((player.unrivaledT || 0) > 0) cd /= 1.8;          // Unrivaled Strength: swing/fire 80% faster
-    if (now - player.lastAttack < cd) return;
+    if (now - player.lastAttack + 1e-9 < cd) return;
     player.lastAttack = now;
     player.swing = 0; // drives the swing / recoil animation
 
@@ -801,9 +841,9 @@
       let dmg;
       const meleeBuff = (player.unrivaledT || 0) > 0 ? 10 : 1;   // Lü Bu Unrivaled Strength: 10× melee
       if (player.currentWeapon === 'blade' || player.currentWeapon === 'halberd') {
-        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * meleeBuff * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1));   // clean weapon: body = attackDmg, 2× on a headshot
+        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1));   // clean weapon: body = attackDmg, 2× on a headshot
       } else {
-        dmg = player.attackDmg * meleeBuff * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
+        dmg = player.attackDmg * meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1);
         if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
         if (head) dmg = Math.round(dmg * (player.currentWeapon === 'blade' ? 2 : 2.2));   // blade: clean 2× headshot
       }
@@ -905,10 +945,11 @@
   const RELOAD_SEC = 3.2;
   function gunReserve(w) { return w === 'deagle' ? player.deagleRounds : w === 'rifle' ? player.rounds : player.shells; }
   function setGunReserve(w, v) { if (w === 'deagle') player.deagleRounds = v; else if (w === 'rifle') player.rounds = v; else player.shells = v; }
+  function capacity(w) { return w === 'deagle' && player.gunslingerLevel ? 12 : MAG[w]; }
   function magCount(w) { const m = player.gunMag || (player.gunMag = {}); return m[w] | 0; }
   function fillMag(w) {                                   // instant top-up from the spare reserve
     const m = player.gunMag || (player.gunMag = {});
-    const take = Math.min(MAG[w] - (m[w] | 0), gunReserve(w));
+    const take = Math.min(capacity(w) - (m[w] | 0), gunReserve(w));
     if (take <= 0) return false;
     m[w] = (m[w] | 0) + take; setGunReserve(w, gunReserve(w) - take); return true;
   }
@@ -922,11 +963,11 @@
     return false;
   }
   function spendRound(w) { const m = player.gunMag; m[w] = (m[w] | 0) - 1; }
-  function refundRound(w) { const m = player.gunMag || (player.gunMag = {}); m[w] = Math.min(MAG[w], (m[w] | 0) + 1); }
-  function ammoLabel(w) { return magCount(w) + '/' + MAG[w] + (gunReserve(w) > 0 ? '  (' + gunReserve(w) + ' spare)' : ''); }
+  function refundRound(w) { const m = player.gunMag || (player.gunMag = {}); m[w] = Math.min(capacity(w), (m[w] | 0) + 1); }
+  function ammoLabel(w) { return magCount(w) + '/' + capacity(w) + (gunReserve(w) > 0 ? '  (' + gunReserve(w) + ' spare)' : ''); }
   player.reload = function () {
-    const w = player.currentWeapon; if (!MAG[w] || player.reloading) return;
-    if (magCount(w) >= MAG[w]) { if (W.hud) W.hud.toast('Magazine full 🔫'); return; }
+    const w = player.currentWeapon; if (!capacity(w) || player.reloading) return;
+    if (magCount(w) >= capacity(w)) { if (W.hud) W.hud.toast('Magazine full 🔫'); return; }
     if (gunReserve(w) <= 0) { if (W.hud) W.hud.toast('No spare ammo to reload 🔫'); return; }
     player.reloading = true; player.reloadT = RELOAD_SEC; player.reloadW = w;
     if (W.sfx && W.sfx.select) W.sfx.select();
@@ -953,7 +994,7 @@
     W.enemies.list.forEach((e) => { if (e.alive) targets.push(e.group); });
     if (W.world.villagerGroups) W.world.villagerGroups().forEach((g) => targets.push(g));   // villagers are targetable too
     const hits = ray.intersectObjects(targets, true);
-    const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1);
+    const dmg = 9 * (player.gunDmgMult || 1) * (player.headMult || 1) * damageMultiplier();
     let hitPos = null, hitRoot = null;
     if (hits.length) { hitRoot = findRoot(hits[0].object); hitPos = hits[0].point; }
     if (hitRoot && hitRoot.userData.type === 'enemy') { applyShot(hitRoot, dmg); if (player.bulletRefund && Math.random() < player.bulletRefund) refundRound('shotgun'); }
@@ -1000,7 +1041,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 18 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1); if (head) dmg = Math.round(dmg * 2.2);
+        let dmg = 18 * (player.gunDmgMult || 1) * (player.headMult || 1) * damageMultiplier(); if (head) dmg = Math.round(dmg * 2.2);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
@@ -1037,7 +1078,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        const dmg = (head ? 150 : 50) * (player.headMult || 1) * (player.teamMult || 1) * (player.classDmgMult || 1);
+        const dmg = (head ? 150 : 50) * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         if (player.wrathT > 0) player.health = Math.min(player.maxHealth, player.health + dmg * (player.wrathMult || 1));   // Hades Wrath lifesteal
@@ -1061,6 +1102,11 @@
   function fireDeagle() {
     if (!readyToFire('deagle')) return;
     spendRound('deagle');
+    if (player.gunslingerLevel) {
+      const pistol = player.nextLeft ? player.leftPistol : player.deagle;
+      pistol.userData.shotAt = player._t;
+      player.nextLeft = !player.nextLeft;
+    }
     if (W.sfx) (W.sfx.deagle || W.sfx.gun)();
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
@@ -1075,7 +1121,7 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1) * (player.teamMult || 1); if (head) dmg = Math.round(dmg * 1.5);
+        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1) * damageMultiplier(); if (head) dmg = Math.round(dmg * 1.5);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
@@ -1121,10 +1167,10 @@
     const c = pow == null ? 1 : pow;
     let dmg;
     if (player.bowBodyDmg) {   // Lü Bu War Bow: fixed 500 body / 5,000 head (+bonus while low)
-      dmg = ((head ? (player.bowHeadDmg || 5000) : player.bowBodyDmg) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);
+      dmg = ((head ? (player.bowHeadDmg || 5000) : player.bowBodyDmg) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * damageMultiplier();
       dmg = Math.round(dmg);
     } else {
-      dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * (player.teamMult || 1);    // buffed: fuller draw hits much harder
+      dmg = (Math.round(9 + c * 15) + (player.bowDmgBonus || 0)) * (player.headMult || 1) * damageMultiplier();    // buffed: fuller draw hits much harder
       if (head) dmg = Math.round(dmg * 2.2);                           // headshot!
     }
     // Kawaii heart arrows: stun the foe 2s, pop hearts overhead & drop their defense 5s.
@@ -1335,12 +1381,13 @@
   function openStarterBox() {
     const b = player.starterBox; if (!b || b.opened) return;
     b.opened = true;
-    player.hasDeagle = true; player.deagleRounds = 7;
+    player.hasDeagle = true; player.deagleRounds += 7;
     player.hasAxe = true;
     player.cookedMeat += 5;                                   // 5 ready-to-eat cooked meat (eat with E)
     equipWeapon('deagle');
     if (W.sfx) (W.sfx.openbox || W.sfx.select)();
-    if (W.hud) { W.hud.banner('📦 STARTER KIT', 'Revolver · Axe · 5 Cooked Meat', '#ffd873'); W.hud.toast('🔫 Revolver (7)  ·  🪓 Axe  ·  🍖 x5 cooked meat'); }
+    if (player.gunslingerLevel) W.hud.banner('📦 STARTER KIT', '+7 pistol rounds · Axe · 5 Cooked Meat', '#ffd873');
+    else if (W.hud) { W.hud.banner('📦 STARTER KIT', 'Revolver · Axe · 5 Cooked Meat', '#ffd873'); W.hud.toast('🔫 Revolver (7)  ·  🪓 Axe  ·  🍖 x5 cooked meat'); }
     if (boxPromptEl) boxPromptEl.style.display = 'none';
     player.scene.remove(b.group);
   }
@@ -2231,10 +2278,11 @@
       player.health = 0;
       if (player._flying) player._flying = false;   // fall out of the sky on death
       // Survivor class: chance to cheat death — spring back up instead of dying
-      if ((player.reviveChance || 0) > 0 && Math.random() < player.reviveChance) {
+      if (player.rageRevive || ((player.reviveChance || 0) > 0 && Math.random() < player.reviveChance)) {
+        player.rageRevive = false;
         player.health = Math.round((player.maxHealth || 100) * 0.5);
         player.lastHurt = player._t;
-        if (W.hud && W.hud.banner) W.hud.banner('✨ SURVIVOR!', 'You cheated death and sprang back up!', '#8fe6ff');
+        if (W.hud && W.hud.banner) W.hud.banner(player.berserkerLevel ? '🪓 LAST STAND' : '✨ SURVIVOR!', 'You cheated death and sprang back up!', '#8fe6ff');
         if (W.sfx && W.sfx.revive) W.sfx.revive();
         return;
       }
@@ -3010,6 +3058,7 @@
 
   player.update = function (dt) {
     player._t += dt;
+    if (player.pistolHeld && !player.ghost && !player.downed && !player.building && !player.reloading) player.attack();
     // Vampire: 5,000 hp / 2× speed by day (burns 100 hp/sec in DIRECT sun — nerf); 15,000 hp / 10× speed at night
     if (player.isVampire && player.alive) {
       const night = W.world.isNight && W.world.isNight();
@@ -3355,6 +3404,15 @@
   function animateAxe(dt, moving) {
     const w = player.weapon;
     if (!w) return;
+    if (w === player.deagle && player.gunslingerLevel) {
+      for (const pistol of [w, player.leftPistol]) {
+        const { rest, home, shotAt } = pistol.userData;
+        const kick = Math.max(0, 1 - (player._t - (shotAt ?? -1)) / 0.12);
+        pistol.rotation.copy(rest).x += kick * 0.27;
+        pistol.position.copy(home).z += kick * 0.09;
+      }
+      return;
+    }
     const rest = player.weaponRest, home = player.weaponHome;
     if (player.currentWeapon === 'bow') { animateBow(dt, moving, w, rest, home); return; }
     if (player.swing !== undefined) {

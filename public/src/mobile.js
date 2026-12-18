@@ -49,7 +49,7 @@
   const P = () => W.player;
 
   // press = start (bow draws on hold), release = loose the bow
-  function pressAtk() { const p = P(); if (!p) return; if (p.building) { p.placeBuild(); return; } if (p.pressAttack) p.pressAttack(); else p.attack(); }
+  function pressAtk() { const p = P(); if (!p) return; if (p.building) { p.placeBuild(); return; } if (p.pressAttack) p.pressAttack(true); else p.attack(); }
   function releaseAtk() { const p = P(); if (p && p.releaseAttack) p.releaseAttack(); }
   // a quick screen-tap: bow fires a medium-charge shot, other weapons swing
   function tapAttack() {
@@ -87,7 +87,7 @@
    ['KeyC', '🛠️', 'Craft'], ['KeyI', '🎒', 'Bag'], ['KeyX', '🔁', 'Swap'], ['KeyB', '🩹', 'Heal']]
     .forEach(([code, emoji, text]) => { const b = pill(emoji, text); onTap(b, () => tapKey(code)); acts.appendChild(b); });
   // secondary actions behind the "⋯ More" button — labelled
-  [['KeyZ', '🤐', 'Zip'], ['KeyK', '💤', 'Sleep'], ['KeyR', '🪑', 'Sit'], ['KeyT', '🦊', 'Tame'], ['KeyH', '🤚', 'Drop']]
+  [['KeyZ', '🤐', 'Zip'], ['KeyK', '💤', 'Sleep'], ['KeyR', '🪑', 'Sit'], ['KeyT', '⚡', 'Skill/Tame'], ['KeyH', '🤚', 'Drop']]
     .forEach(([code, emoji, text]) => { const b = pill(emoji, text); onTap(b, () => tapKey(code)); moreRow.appendChild(b); });
   onTap(more, () => {                            // swap the primary column for the extras
     const open = moreRow.classList.toggle('open');

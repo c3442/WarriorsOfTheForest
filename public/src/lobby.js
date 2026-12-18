@@ -374,7 +374,9 @@
   // describe what a Lv2/Lv3 upgrade improves for a class
   function upgradeSummary(id, lvl) {
     const d = W.classes.DEFS[id]; const hb = lvl === 2 ? 1.8 : 3.2, sb = lvl === 2 ? 1.3 : 1.7; const out = [];
-    out.push('🩹 Max health ×' + hb);
+    if (lvl === 3 && id === 'berserker') out.push('T · High leap');
+    if (lvl === 3 && id === 'gunslinger') out.push('50% faster pistols · T for 3× speed for 10s');
+    out.push(id === 'berserker' ? '🩹 Max health stays at 50 HP' : '🩹 Max health ×' + hb);
     out.push('🏃 Move speed ×' + sb);
     if (d.knights) out.push('⚔️ Knight guard ×' + hb + ' (' + Math.round(d.knights * hb) + ' knights)');
     if (d.rifle) out.push('🎯 Rifle ammo ×' + hb);

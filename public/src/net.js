@@ -30,6 +30,8 @@
 
   // Per-class avatar skins: base humanoid recoloured + a signature hat/accessory.
   const CLASS_SKINS = {
+    berserker:  { shirt: 0xa43524, pants: 0x40291c, hat: 'helm', cape: 0x701c12 },
+    gunslinger: { shirt: 0xc79242, pants: 0x293745, hat: 'brim' },
     scout:      { shirt: 0x4e9c3a, pants: 0x2f5a2c, hat: 'cap' },
     king:       { shirt: 0x9a2b2b, pants: 0x3a2a5a, hat: 'crown' },
     hunter:     { shirt: 0x7a5a2a, pants: 0x46362a, hat: 'brim' },
@@ -271,6 +273,7 @@
       net.seed = m.seed; net.time = m.time; net.day = m.day;
       opts.onInit && opts.onInit(m.seed);
     } else if (m.t === 'snap') {
+      net.allyBerserker = !!m.allyBerserker;
       net.time = m.time; net.day = m.day; net.enemySnap = m.e;
       for (const id in m.p) { const p = m.p[id]; ensureAvatar(id).pose = p; setRemoteName(id, p.name); setRemoteSkin(id, p.skin); }
     } else if (m.t === 'bite') {
@@ -376,10 +379,14 @@
       net.time = timeOfDay; net.day = day; // keep current so late joiners sync via init
       const players = { host: Object.assign({ name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() }, pose) };
       const snap = { t: 'snap', time: timeOfDay, day, e: W.enemies.serialize(), p: players };
-      for (const conn of net._conns) { if (conn.open) conn.send(snap); }
+      // Clients receive only the host pose, so relay the bonus separately.
+      const sources = net._conns.filter(c => c.open && net.remote[c.peer]?.pose?.berserker);
+      for (const conn of net._conns) {
+        if (conn.open) conn.send({ ...snap, allyBerserker: !!W.player.berserkerLevel || sources.some(c => c !== conn) });
+      }
     } else if (net.role === 'client') {
       const conn = net._conns[0];
-      if (conn && conn.open) conn.send({ t: 'pose', x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
+      if (conn && conn.open) conn.send({ t: 'pose', berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
     }
   };
 
