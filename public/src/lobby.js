@@ -42,10 +42,18 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const HINT_HTML = '🎮 <b>WASD</b> move · <b>Space</b> jump · walk into the <b style="color:#8fe6ff">PLAY</b> box to start · visit the tree houses for classes & talents';
 
+  // shared materials — reused across every tree so we don't allocate thousands (big perf win)
+  let _barkMat = null, _leafMats = null;
+  function treeMats() {
+    if (!_barkMat) {
+      _barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true });
+      _leafMats = [0x2f6b2a, 0x357a30, 0x3f8a38, 0x2b5f28].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+    }
+    return { bark: _barkMat, leaf: _leafMats[(Math.random() * 4) | 0] };
+  }
   function makeTree(x, z, s) {
     const g = new THREE.Group();
-    const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true });
-    const leaf = new THREE.MeshStandardMaterial({ color: [0x2f6b2a, 0x357a30, 0x3f8a38, 0x2b5f28][(Math.random() * 4) | 0], roughness: 1, flatShading: true });
+    const { bark, leaf } = treeMats();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * s, 0.18 * s, 1.3 * s, 6), bark);
     trunk.position.y = 0.65 * s; g.add(trunk);
     for (let i = 0; i < 3; i++) {
@@ -1034,7 +1042,7 @@
     inBox = false; boxCount = 0;
     // 4 tree houses ringing the clearing, ramps + signs facing inward
     const labels = ['UPDATES', 'TALENTS', 'CLASSES', 'CHAPTER'];   // house 0 = version picker · 1 = talents · 2 = class shop · 3 = the story house
-    lobbyPlats = [];
+    lobbyPlats = []; familyActors = [];
     for (let i = 0; i < 4; i++) {
       // (all 4 slots now hold a tree house)
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -1071,6 +1079,13 @@
         wolf.position.set(wx, TH_H, wz);
         wolf.rotation.y = Math.atan2(-wx, -wz);
         group.add(wolf);
+        // 🐾 the wolf's FAMILY lives here too — a mate cooking in the kitchen & a pup on the rug
+        const mate = makeWolf(); mate.scale.setScalar(0.92); mate.position.set(-2.1, TH_H, -2.0); mate.rotation.y = -0.3; th.add(mate);
+        const pup = makeWolf(); pup.scale.setScalar(0.5); pup.position.set(-1.2, TH_H, 0.9); pup.rotation.y = 0.6; th.add(pup);
+        familyActors = [
+          { obj: mate, baseY: TH_H, baseRotY: -0.3, kind: 'cook', phase: 0 },
+          { obj: pup, baseY: TH_H, baseRotY: 0.6, kind: 'play', phase: 1.5 },
+        ];
       }
       if (i === 3) {                          // CHAPTER house: the Lorekeeper stands INSIDE, in the old VEHICLES spot
         const dl = Math.hypot(tx, tz) || 1;
@@ -1082,8 +1097,10 @@
         group.add(scholar);
       }
     }
-    for (let r = 13; r < 230; r += 6.5) {
-      const n = Math.max(6, Math.floor(r * 0.42));
+    // a ring of backdrop trees — capped at r≈100 (you can only reach r≈57; the wall is at 60).
+    // perf: far fewer trees than before (the old r→230 field made ~1,700 trees = thousands of meshes).
+    for (let r = 13; r < 100; r += 7) {
+      const n = Math.max(6, Math.floor(r * 0.3));
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rnd(-0.35, 0.35), rr = r + rnd(-3, 3);
         const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
@@ -1268,6 +1285,11 @@
       wolf.position.y = wolfBaseY + Math.sin(tphase * 2 + 1) * 0.04;
       wolf.rotation.y = Math.atan2(pos.x - wolfPos.x, pos.z - wolfPos.z);
       nearWolf = !menuOpen && pos.y > TH_H - 1 && Math.hypot(pos.x - wolfPos.x, pos.z - wolfPos.z) < 2.6;
+    }
+    // the wolf's family going about their day (local to the tree-house group)
+    for (const act of familyActors) {
+      if (act.kind === 'cook') { act.obj.position.y = act.baseY + Math.abs(Math.sin(tphase * 3 + act.phase)) * 0.04; act.obj.rotation.y = act.baseRotY + Math.sin(tphase * 1.6 + act.phase) * 0.18; }   // stir the pot
+      else { act.obj.position.y = act.baseY + Math.abs(Math.sin(tphase * 2.6 + act.phase)) * 0.09; act.obj.rotation.y = act.baseRotY + Math.sin(tphase * 1.2 + act.phase) * 0.4; }   // pup hops & wags
     }
     // the Lorekeeper: bob, face the player, near-check when up on the CHAPTER deck
     if (scholar) {

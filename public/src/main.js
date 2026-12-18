@@ -18,7 +18,7 @@
     renderer.shadowMap.autoUpdate = false;   // perf: we refresh shadows every other frame (see loop)
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;       // cinematic colour response
-    renderer.toneMappingExposure = 0.72;
+    renderer.toneMappingExposure = 0.82;   // a touch brighter & richer (ACES keeps highlights in check)
     app.appendChild(renderer.domElement);
     renderer.domElement.tabIndex = 0;
     renderer.domElement.style.outline = 'none';
@@ -283,8 +283,15 @@
     }
 
     frameN++;
-    renderer.shadowMap.needsUpdate = (frameN & 1) === 0;   // perf: re-render the shadow map every other frame
-    composer.render();
+    if (started) {
+      renderer.shadowMap.needsUpdate = (frameN % 3) === 0;   // perf: re-render the shadow map every 3rd frame (~20Hz) — cheaper, barely visible
+      composer.render();
+    } else {
+      // LOBBY: nothing moves, so render it cheaply — warm the shadow map for a few
+      // frames then freeze it, and skip the bloom post-pass entirely. Big FPS win.
+      renderer.shadowMap.needsUpdate = (frameN <= 3);
+      renderer.render(scene, camera);
+    }
   }
 
   if (document.readyState === 'loading') {
