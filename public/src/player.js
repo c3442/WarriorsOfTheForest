@@ -100,7 +100,7 @@
         if (player.isCatMaster) { player.spawnCat(); }   // 🐱 Cat Master: K conjures a cat
         else if (!(W.sack && W.sack.dropFromSack && W.sack.dropFromSack())) player.sleep();   // drop a sacked item, else sleep
       }
-      if (e.code === 'KeyR') player.sit();
+      if (e.code === 'KeyR' && !e.repeat) player.sitOrReload();
       if (e.code === 'KeyU') player.plant();
       if (e.code === 'KeyM') player.toggleMount();
       // King / President: N mounts one of your guards on a nearby riderless horse
@@ -1843,14 +1843,18 @@
     W.hud.toggleInventory(player.invOpen);
   };
 
-  // R: sit on a nearby chair (press again, or move, to stand up).
+  // R prioritizes standing up and nearby seats over reloading.
   const SIT_EYE = 0.85;
-  player.sit = function () {
-    if (!player.alive || player.downed || !player.active) return;
+  player.sitOrReload = function () {
+    if (!player.alive || player.downed || player.ghost || !player.active) return;
     if (player.sitting) { player.standUp(); return; }
     if (player.building) player.cancelBuild();
     const s = W.world.nearestSeat(player.pos, 1.8);
-    if (!s) { W.hud.toast('No seat nearby 🪑'); return; }
+    if (!s) {
+      if (capacity(player.currentWeapon)) player.reload();
+      else W.hud.toast('No seat nearby 🪑');
+      return;
+    }
     player.sitting = true; player._seat = s;
     player.pos.set(s.x, s.y + SIT_EYE, s.z);
     player.yaw = s.yaw;
