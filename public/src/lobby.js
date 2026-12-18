@@ -25,6 +25,7 @@
   const hudPrev = {};
   const keys = {};
   let lobbyPlats = [];                            // walkable decks + ramps (tree houses)
+  let lobbyWalls = [];                            // solid cabin-wall colliders (up on the decks)
   let bandit = null, banditPos = null, banditBaseY = 0;   // the friendly "Update Keeper" in the UPDATES house
   let nearBandit = false, updatesOpen = false, updatesPanel = null, fPrompt = null;  // his versions menu (press F)
   let wolf = null, wolfPos = null, wolfBaseY = 0, nearWolf = false, classesOpen = false, classesPanel = null;  // CLASSES house wolf shop (press F)
@@ -602,25 +603,27 @@
 
   // tree-house dimensions (shared with the walkable-platform math in build())
   const TH_H = 6, TH_DW = 9, TH_LADX = 0, TH_LADW = 1.1;   // deck top, deck size; front-centre climbable ladder (x, width)
+  const WALL_R = 60, WALL_TOP_Y = 9;                       // the perimeter wall: radius & walkway height (climbable via ladders)
 
   // a cosy climbable tree house (trunk + railed deck + cabin + canopy + planked ramp), optional sign
-  function makeTreehouse(label, hollow) {
+  function makeTreehouse(label, hollow, theme) {
+    theme = theme || {};   // per-house palette so every tree house looks unique
     const g = new THREE.Group();
-    const bark = new THREE.MeshStandardMaterial({ color: 0x5a3d22, roughness: 1, flatShading: true });
+    const bark = new THREE.MeshStandardMaterial({ color: theme.bark || 0x5a3d22, roughness: 1, flatShading: true });
     const barkDk = new THREE.MeshStandardMaterial({ color: 0x442d18, roughness: 1, flatShading: true });
     const DS = THREE.DoubleSide;   // solid walls — never see-through / hollow
-    const plank = new THREE.MeshStandardMaterial({ color: 0x9c6631, roughness: 0.9, flatShading: true, side: DS });
-    const plankDk = new THREE.MeshStandardMaterial({ color: 0x6f4622, roughness: 1, flatShading: true, side: DS });
-    const wallM = new THREE.MeshStandardMaterial({ color: 0xc79457, roughness: 0.95, flatShading: true, side: DS });
-    const frameM = new THREE.MeshStandardMaterial({ color: 0x5b3b22, roughness: 1, flatShading: true, side: DS });
-    const roofM = new THREE.MeshStandardMaterial({ color: 0x8a3d2c, roughness: 0.9, flatShading: true, side: DS });
-    const glass = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, emissive: 0x3a6b80, emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 });
-    const glow = new THREE.MeshStandardMaterial({ color: 0xffe6a0, emissive: 0xffcf5a, emissiveIntensity: 1.3, roughness: 0.5 });
-    const gableM = new THREE.MeshStandardMaterial({ color: 0xc79457, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+    const plank = new THREE.MeshStandardMaterial({ color: theme.plank || 0x9c6631, roughness: 0.9, flatShading: true, side: DS });
+    const plankDk = new THREE.MeshStandardMaterial({ color: theme.plankDk || 0x6f4622, roughness: 1, flatShading: true, side: DS });
+    const wallM = new THREE.MeshStandardMaterial({ color: theme.wall || 0xc79457, roughness: 0.95, flatShading: true, side: DS });
+    const frameM = new THREE.MeshStandardMaterial({ color: theme.frame || 0x5b3b22, roughness: 1, flatShading: true, side: DS });
+    const roofM = new THREE.MeshStandardMaterial({ color: theme.roof || 0x8a3d2c, roughness: 0.9, flatShading: true, side: DS });
+    const glass = new THREE.MeshStandardMaterial({ color: theme.glass || 0xbfe6f5, emissive: theme.glassE || 0x3a6b80, emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.1 });
+    const glow = new THREE.MeshStandardMaterial({ color: theme.glow || 0xffe6a0, emissive: theme.glowE || 0xffcf5a, emissiveIntensity: 1.3, roughness: 0.5 });
+    const gableM = new THREE.MeshStandardMaterial({ color: theme.wall || 0xc79457, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2a, roughness: 1 });
-    const flowerMats = [0xff6b9d, 0xffd54a, 0xff5a5a, 0xf5f5f5].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, roughness: 0.7, flatShading: true }));
-    const bulbMats = [0xffd36b, 0xff8f6b, 0x8fe6ff, 0xff6b9d].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1, roughness: 0.5 }));
-    const leafCols = [0x2f7a34, 0x3a8a3a, 0x276b2b, 0x429640];
+    const flowerMats = (theme.flowers || [0xff6b9d, 0xffd54a, 0xff5a5a, 0xf5f5f5]).map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, roughness: 0.7, flatShading: true }));
+    const bulbMats = (theme.bulbs || [0xffd36b, 0xff8f6b, 0x8fe6ff, 0xff6b9d]).map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1, roughness: 0.5 }));
+    const leafCols = theme.leaf || [0x2f7a34, 0x3a8a3a, 0x276b2b, 0x429640];
     const leaf = (i) => new THREE.MeshStandardMaterial({ color: leafCols[i % leafCols.length], roughness: 1, flatShading: true });
     const H = TH_H, DW = TH_DW, e = DW / 2;
 
@@ -706,22 +709,32 @@
     for (let s = 0; s < 3; s++) { const pf = new THREE.Mesh(new THREE.SphereGeometry(0.16 + s * 0.06, 6, 6), new THREE.MeshStandardMaterial({ color: 0xc2c7cb, transparent: true, opacity: 0.5 - s * 0.13, roughness: 1 })); pf.position.set(hw - 0.5, wy + 1.5 + s * 0.42, czc - hd + 0.5); g.add(pf); }
     const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.2), glow); lantern.position.set(doorHalf + 0.42, H + 1.55, czc + hd + 0.14); g.add(lantern);
 
-    // railings: corner + edge posts with a continuous top + mid rail, gapped where the ramp lands (+Z front)
-    for (const [x, z] of [[-e, -e], [0, -e], [e, -e], [e, 0], [e, e], [0, e], [-e, e], [-e, 0]]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.98, 0.09), plankDk); post.position.set(x, H + 0.49, z); g.add(post); }
+    // railings: corner posts + top/mid rails, with a gap at EACH wall centre where a ladder lands
+    for (const [x, z] of [[-e, -e], [e, -e], [e, e], [-e, e]]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.98, 0.09), plankDk); post.position.set(x, H + 0.49, z); g.add(post); }
     const rail = (x1, z1, x2, z2, y) => { const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz); const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, len), plank); r.position.set((x1 + x2) / 2, y, (z1 + z2) / 2); r.rotation.y = Math.atan2(dx, dz); g.add(r); };
-    const gapL = TH_LADX - TH_LADW / 2 - 0.2, gapR = TH_LADX + TH_LADW / 2 + 0.2;   // ladder opening on the front edge
-    for (const y of [H + 0.92, H + 0.5]) { rail(-e, -e, e, -e, y); rail(-e, -e, -e, e, y); rail(e, -e, e, e, y); rail(-e, e, gapL, e, y); rail(gapR, e, e, e, y); }
+    const gH = TH_LADW / 2 + 0.2;   // half-width of the ladder opening at each edge centre
+    for (const y of [H + 0.92, H + 0.5]) {
+      rail(-e, e, -gH, e, y); rail(gH, e, e, e, y);          // front (+z)
+      rail(-e, -e, -gH, -e, y); rail(gH, -e, e, -e, y);      // back (-z)
+      rail(e, -e, e, -gH, y); rail(e, gH, e, e, y);          // right (+x)
+      rail(-e, -e, -e, -gH, y); rail(-e, gH, -e, e, y);      // left (-x)
+    }
 
-    // a REAL climbable ladder up the front-centre to the deck (two rails + rungs) — face it and press W to climb
-    const ladZ = e + 0.1;
-    for (const rx of [TH_LADX - TH_LADW / 2, TH_LADX + TH_LADW / 2]) {
-      const rail2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, H + 0.5, 0.09), plankDk);
-      rail2.position.set(rx, (H + 0.5) / 2, ladZ); rail2.castShadow = true; g.add(rail2);
-    }
-    for (let yr = 0.35; yr < H + 0.35; yr += 0.42) {
-      const rung = new THREE.Mesh(new THREE.BoxGeometry(TH_LADW + 0.12, 0.07, 0.12), plank);
-      rung.position.set(TH_LADX, yr, ladZ); rung.castShadow = true; g.add(rung);
-    }
+    // a REAL climbable ladder up the centre of EACH wall — face any wall and press W to climb
+    const ladderOnWall = (ex, ez, along) => {
+      for (const o of [-TH_LADW / 2, TH_LADW / 2]) {
+        const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, H + 0.5, 0.09), plankDk);
+        r2.position.set(along === 'x' ? ex + o : ex, (H + 0.5) / 2, along === 'z' ? ez + o : ez); r2.castShadow = true; g.add(r2);
+      }
+      for (let yr = 0.35; yr < H + 0.35; yr += 0.42) {
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(along === 'x' ? TH_LADW + 0.12 : 0.12, 0.07, along === 'z' ? TH_LADW + 0.12 : 0.12), plank);
+        rung.position.set(ex, yr, ez); rung.castShadow = true; g.add(rung);
+      }
+    };
+    ladderOnWall(0, e + 0.1, 'x');    // front
+    ladderOnWall(0, -e - 0.1, 'x');   // back
+    ladderOnWall(e + 0.1, 0, 'z');    // right
+    ladderOnWall(-e - 0.1, 0, 'z');   // left
 
     // warm string lights sagging along the two side rails
     for (const sx of [-e, e]) for (let i = 0; i <= 6; i++) { const t = i / 6; const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), bulbMats[i % bulbMats.length]); b.position.set(sx, H + 0.9 - Math.sin(t * Math.PI) * 0.14, -e + t * DW); g.add(b); }
@@ -734,7 +747,27 @@
   function registerTreehousePlats(tx, tz, ry) {
     const cs = Math.cos(ry), sn = Math.sin(ry), e = TH_DW / 2;
     lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: -e, x1: e, z0: -e, z1: e, y: TH_H });                       // deck
-    lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: TH_LADX - TH_LADW / 2 - 0.4, x1: TH_LADX + TH_LADW / 2 + 0.4, z0: e - 0.25, z1: e + 0.75, ladder: true, top: TH_H });   // climbable ladder column
+    const hw = TH_LADW / 2 + 0.4;   // climbable ladder column at the centre of each wall
+    lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: -hw, x1: hw, z0: e - 0.25, z1: e + 0.75, ladder: true, top: TH_H });      // front
+    lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: -hw, x1: hw, z0: -e - 0.75, z1: -e + 0.25, ladder: true, top: TH_H });    // back
+    lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: e - 0.25, x1: e + 0.75, z0: -hw, z1: hw, ladder: true, top: TH_H });      // right
+    lobbyPlats.push({ cx: tx, cz: tz, cos: cs, sin: sn, x0: -e - 0.75, x1: -e + 0.25, z0: -hw, z1: hw, ladder: true, top: TH_H });    // left
+  }
+
+  // solid cabin walls: sample points along the 4 cabin walls (doorway left open) and store
+  // world-space collider circles so you can't walk through the cabin once you're up on the deck.
+  function registerTreehouseWalls(th) {
+    const hw = 3.5, czc = -0.4, hd = 3, zBack = czc - hd, zFront = czc + hd, doorHalf = 0.95, STEP = 0.5;   // cabin footprint (cw 7 × cd 6)
+    const pts = [];
+    const seg = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]); } };
+    seg(-hw, zBack, hw, zBack);                 // back wall
+    seg(-hw, zBack, -hw, zFront);               // left wall
+    seg(hw, zBack, hw, zFront);                 // right wall
+    seg(-hw, zFront, -doorHalf, zFront);        // front-left flank (doorway open in the middle)
+    seg(doorHalf, zFront, hw, zFront);          // front-right flank
+    th.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    for (const p of pts) { v.set(p[0], TH_H, p[1]); th.localToWorld(v); lobbyWalls.push({ x: v.x, z: v.z, r: 0.38 }); }
   }
 
   // the ladder column the player is standing in (if any) — lets them climb straight up/down
@@ -758,6 +791,9 @@
       const surf = pl.ramp ? pl.yLow + (pl.yHigh - pl.yLow) * clamp((lz - pl.z0) / (pl.z1 - pl.z0), 0, 1) : pl.y;
       if (surf <= feetY + STEP && surf > best) best = surf;
     }
+    // the perimeter wall-top walkway (a ring band) — only reachable once you've climbed up
+    const rr = Math.hypot(x, z);
+    if (rr > WALL_R - 3.5 && rr < WALL_R + 1.2 && WALL_TOP_Y <= feetY + STEP && WALL_TOP_Y > best) best = WALL_TOP_Y;
     return best;
   }
 
@@ -1042,16 +1078,24 @@
     inBox = false; boxCount = 0;
     // 4 tree houses ringing the clearing, ramps + signs facing inward
     const labels = ['UPDATES', 'TALENTS', 'CLASSES', 'CHAPTER'];   // house 0 = version picker · 1 = talents · 2 = class shop · 3 = the story house
-    lobbyPlats = []; familyActors = [];
+    // a unique palette per tree house so all four look distinct
+    const THEMES = [
+      { wall: 0x7f8f58, roof: 0x3f5a30, frame: 0x45502c, plank: 0x8a7a42, leaf: [0x6a7a3a, 0x7f8f44, 0x5a6b2e, 0x8a9a4e], glow: 0xfff0c0, glowE: 0xffd86a },                                                    // UPDATES — ranger green
+      { wall: 0x9a8fb8, roof: 0x4a2f6a, frame: 0x3a2a55, plank: 0x7a6a94, leaf: [0x6a5a8a, 0x7a6a9a, 0x5a4a7a, 0x8a7ab0], glass: 0xd8c0ff, glassE: 0x6a4a9a, glow: 0xe0b8ff, glowE: 0xb070ff, bulbs: [0xc78fff, 0x8fb0ff, 0xe0a0ff, 0xa080ff], flowers: [0xc78fff, 0x8fb0ff, 0xe0a0ff, 0xf0d0ff] },   // TALENTS — arcane purple
+      { wall: 0x9aa2ac, roof: 0x3a4a5c, frame: 0x44505c, plank: 0x7a8088, leaf: [0x2f6b4a, 0x3a7a54, 0x286040, 0x429660], glass: 0xcfe6ff, glassE: 0x3a6b80, glow: 0xcfe6ff, glowE: 0x8fc0ff, bulbs: [0x8fe6ff, 0xbfd0ff, 0xa0f0ff, 0x9fb4ff] },   // CLASSES — stone wolf-den
+      { wall: 0xe2d2a4, roof: 0x7a2f2f, frame: 0x6a4a2a, plank: 0xb08a50, leaf: [0xc9962e, 0xd8a840, 0xb07a24, 0xe0b84a], glow: 0xffe08a, glowE: 0xffc040, flowers: [0xffd54a, 0xff9a4a, 0xffe08a, 0xffb060], bulbs: [0xffd36b, 0xffb060, 0xffe08a, 0xff9a6b] },   // CHAPTER — warm library amber
+    ];
+    lobbyPlats = []; lobbyWalls = []; familyActors = [];
     for (let i = 0; i < 4; i++) {
       // (all 4 slots now hold a tree house)
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
       const tx = Math.cos(a) * 15, tz = Math.sin(a) * 15;
-      const th = makeTreehouse(labels[i], true);   // all houses are hollow so their keeper stands INSIDE
+      const th = makeTreehouse(labels[i], true, THEMES[i]);   // all houses are hollow so their keeper stands INSIDE
       th.position.set(tx, 0, tz);
       const ry = Math.atan2(-tx, -tz);        // ramp/front faces the centre
       th.rotation.y = ry;
       registerTreehousePlats(tx, tz, ry);     // deck + ramp become climbable
+      registerTreehouseWalls(th);             // cabin walls become solid
       group.add(th);
       if (i === 0) {                          // UPDATES house: the Update Keeper stands on its deck
         const dl = Math.hypot(tx, tz) || 1;
@@ -1244,7 +1288,8 @@
       const info = (W.net && W.net.hubBoxInfo) ? W.net.hubBoxInfo(myBox) : null;
       if (info && info.hosted) { partyRunning = false; updateTimerUI(); enterJoinWait(info); }
     }
-    const onLadder = !!ladderAt(pos.x, pos.z);   // standing in a tree-house ladder column?
+    const lad = ladderAt(pos.x, pos.z);          // standing in a ladder column (tree house or perimeter wall)?
+    const onLadder = !!lad, ladTop = lad ? lad.top : TH_H;
     if (!menuOpen && !updatesOpen && !classesOpen && !giftOpen && !chaptersOpen && !talentsOpen && !countOpen && !lockedIn) {
       // arrow keys turn/look — works with NO mouse lock needed
       const LK = 2.0 / 60;
@@ -1254,16 +1299,25 @@
       const fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
       const str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
       // on a ladder: forward climbs UP, back climbs DOWN (forward stops walking you off the rungs)
-      const atTop = pos.y >= TH_H + EYE - 0.05;
+      const atTop = pos.y >= ladTop + EYE - 0.05;
       const climbing = onLadder && (fwd > 0 ? !atTop : (fwd < 0 ? pos.y > EYE + 0.05 : false));
-      if (climbing) pos.y = clamp(pos.y + fwd * (5 / 60), EYE, TH_H + EYE);
+      if (climbing) pos.y = clamp(pos.y + fwd * (6 / 60), EYE, ladTop + EYE);
       const hfwd = climbing ? 0 : fwd;
       if (hfwd || str) {
         const sin = Math.sin(yaw), cos = Math.cos(yaw);
         let wx = (-sin) * hfwd + (cos) * str, wz = (-cos) * hfwd + (-sin) * str;
         const len = Math.hypot(wx, wz) || 1; const sp = (keys.ShiftLeft ? 12 : 7) / 60;
         pos.x += (wx / len) * sp; pos.z += (wz / len) * sp;
-        const r = Math.hypot(pos.x, pos.z); if (r > 57) { pos.x *= 57 / r; pos.z *= 57 / r; }   // stop at the perimeter wall (R≈60)
+        const r = Math.hypot(pos.x, pos.z);
+        if (pos.y < EYE + 2.5 && !onLadder) { if (r > 57) { pos.x *= 57 / r; pos.z *= 57 / r; } }   // ground boundary at the wall's inner face
+        else if (r > WALL_R + 1) { pos.x *= (WALL_R + 1) / r; pos.z *= (WALL_R + 1) / r; }           // up on/over the wall: cap just past the battlements
+        // solid cabin walls — push the player out of any wall collider when up on a deck
+        if (lobbyWalls.length && pos.y - EYE > TH_H - 1.5) {
+          for (const cw of lobbyWalls) {
+            const ddx = pos.x - cw.x, ddz = pos.z - cw.z, rr = cw.r + 0.34, d2 = ddx * ddx + ddz * ddz;
+            if (d2 < rr * rr && d2 > 1e-5) { const dd = Math.sqrt(d2); pos.x += (ddx / dd) * (rr - dd); pos.z += (ddz / dd) * (rr - dd); }
+          }
+        }
       }
     }
     // standing on the PLAY box? -> open the classic start screen
@@ -1320,7 +1374,7 @@
     if (onLadder) {
       // the ladder grips you — no gravity; you hang at whatever rung you climbed to
       vy = 0;
-      pos.y = clamp(pos.y, EYE, Math.max(TH_H + EYE, floorY));
+      pos.y = clamp(pos.y, EYE, Math.max(ladTop + EYE, floorY));
     } else {
       if (keys.Space && !menuOpen && !updatesOpen && !classesOpen && !giftOpen && !lockedIn && pos.y <= floorY + 0.06 && vy <= 0.01) { vy = 7.4; if (W.sfx && W.sfx.jump) W.sfx.jump(); }   // hop when grounded
       vy -= 24 / 60;                           // gravity (fixed ~60fps step)

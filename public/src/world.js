@@ -732,20 +732,25 @@
     gable.moveTo(-Wd / 2, 0); gable.lineTo(Wd / 2, 0); gable.lineTo(0, Rh); gable.lineTo(-Wd / 2, 0);
     const gableGeo = new THREE.ShapeGeometry(gable);
 
+    // A big shared bunk — wide enough for THREE to pile in and sleep together.
     function makeBed(blanketColor) {
       const bed = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 2.45),
+      const BW = 3.0;   // three-person width
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(BW, 0.26, 2.45),
         new THREE.MeshStandardMaterial({ color: 0x5e3f23, roughness: 1 }));
       frame.position.y = 0.15; frame.castShadow = true; bed.add(frame);
-      const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.2, 2.34),
+      const mattress = new THREE.Mesh(new THREE.BoxGeometry(BW - 0.12, 0.2, 2.34),
         new THREE.MeshStandardMaterial({ color: 0xdcd2bd, roughness: 1, flatShading: true }));
       mattress.position.y = 0.38; mattress.castShadow = true; bed.add(mattress);
-      const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 1.35),
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(BW - 0.10, 0.14, 1.35),
         new THREE.MeshStandardMaterial({ color: blanketColor, roughness: 1, flatShading: true }));
       blanket.position.set(0, 0.5, 0.46); bed.add(blanket);
-      const pillow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.44),
-        new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 1, flatShading: true }));
-      pillow.position.set(0, 0.48, -0.88); bed.add(pillow);
+      // three pillows side by side
+      for (const px of [-0.98, 0, 0.98]) {
+        const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.18, 0.44),
+          new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 1, flatShading: true }));
+        pillow.position.set(px, 0.48, -0.88); bed.add(pillow);
+      }
       return bed;
     }
 
@@ -967,7 +972,7 @@
       tentFloor.position.y = 0.03; tentFloor.receiveShadow = true; tent.add(tentFloor);
 
       const bed = makeBed(tentCols[i]);              // blanket matches the tent colour
-      bed.position.set(-0.55, 0, -0.6);              // inside, toward the back; entrance stays clear
+      bed.position.set(0, 0, -0.7);                  // centered (the wide 3-person bed), toward the back
       const stuffie = makeStuffieFor(i);
       stuffie.position.set(0, 0.5, -0.3);            // themed one, near the pillow
       bed.add(stuffie);
@@ -2512,7 +2517,7 @@
       u.top.value.copy(sky).lerp(new THREE.Color('#1c4f8c'), 0.6 * day);
     }
 
-    world.hemi.intensity = U.lerp(0.1, 0.55, day);   // nightmare: nights are near-pitch black
+    world.hemi.intensity = U.lerp(0.1, 0.72, day);   // brighter, richer midday fill; nights still near-pitch black
     world.hemi.color.copy(U.mixColor('#24406a', '#cfe6ff', day));
     world.hemi.groundColor.copy(U.mixColor(GROUND_NIGHT, GROUND_DAY, day));
 
