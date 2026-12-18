@@ -45,6 +45,7 @@
 
   const SPEED = 5.2, SPRINT = 1.7, GRAV = 20, JUMP = 7.9;   // a bit higher: hop over barricades
   const ATTACK_CD = 0.45;
+  function axeDamage(head) { return (head ? 25 : 15) + 2 * player.axeLevel; }
 
   player.init = function (camera, dom, scene) {
     player.camera = camera;
@@ -855,12 +856,14 @@
       const head = Math.abs(hits[0].point.y - headY) < 0.45;          // struck the head
       let dmg;
       const meleeBuff = (player.unrivaledT || 0) > 0 ? 10 : 1;   // Lü Bu Unrivaled Strength: 10× melee
-      if (player.currentWeapon === 'blade' || player.currentWeapon === 'halberd') {
-        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1));   // clean weapon: body = attackDmg, 2× on a headshot
+      const mult = meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1);
+      if (player.currentWeapon === 'axe') {
+        dmg = Math.round(axeDamage(head) * mult);
+      } else if (player.currentWeapon === 'blade' || player.currentWeapon === 'halberd') {
+        dmg = Math.round(player.attackDmg * (head ? 2 : 1) * mult);
       } else {
-        dmg = player.attackDmg * meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1);
-        if (player.currentWeapon === 'axe') dmg = Math.max(1, Math.round(dmg * 0.55));   // nerf: the axe is a wood-chopper, weak in a real fight
-        if (head) dmg = Math.round(dmg * (player.currentWeapon === 'blade' ? 2 : 2.2));   // blade: clean 2× headshot
+        dmg = player.attackDmg * mult;
+        if (head) dmg = Math.round(dmg * 2.2);
       }
       if (W.net && W.net.role === 'client') {
         W.net.sendHit(root.userData.id, dmg);  // host resolves the damage
@@ -1712,7 +1715,7 @@
     if (id === '2') {                        // Upgrade Axe (repeatable weapon)
       if (!pay(axeCost())) return;
       player.axeLevel += 1; player.attackDmg += 2;
-      W.hud.toast('Axe upgraded! ⚔️ Lv ' + player.axeLevel + ' · dmg ' + player.attackDmg);
+      W.hud.toast('Axe upgraded! ⚔️ Lv ' + player.axeLevel + ' · Body ' + axeDamage(false) + ' · Head ' + axeDamage(true));
     } else if (id === '3') {                 // Wooden Armor (one-time defence)
       if (player.hasArmor) { W.hud.toast('Already have armor'); return; }
       if (!pay(10)) return;
