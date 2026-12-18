@@ -375,9 +375,10 @@
   function upgradeSummary(id, lvl) {
     const d = W.classes.DEFS[id]; const hb = lvl === 2 ? 1.8 : 3.2, sb = lvl === 2 ? 1.3 : 1.7; const out = [];
     if (lvl === 3 && id === 'berserker') out.push('T · High leap');
-    if (lvl === 3 && id === 'gunslinger') out.push('50% faster pistols · T for 3× speed for 10s');
-    out.push(id === 'berserker' ? '🩹 Max health stays at 50 HP' : '🩹 Max health ×' + hb);
-    out.push('🏃 Move speed ×' + sb);
+    if (lvl === 3 && id === 'gunslinger') out.push('50% faster pistols · T for 3× speed for 10s every 15s');
+    const fixedStats = id === 'berserker' || id === 'gunslinger';
+    out.push(fixedStats ? '🩹 Max health stays at ' + d.spawnHealth + ' HP' : '🩹 Max health ×' + hb);
+    out.push(fixedStats ? '🏃 Move speed stays at ' + d.speedMult + '×' : '🏃 Move speed ×' + sb);
     if (d.knights) out.push('⚔️ Knight guard ×' + hb + ' (' + Math.round(d.knights * hb) + ' knights)');
     if (d.rifle) out.push('🎯 Rifle ammo ×' + hb);
     if (d.reviveChance) out.push('✨ Revive chance → ' + Math.round(Math.min(1, d.reviveChance + (lvl - 1) * 0.22) * 100) + '%');

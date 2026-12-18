@@ -48,7 +48,7 @@
     const ammoFor = { deagle: p.deagleRounds + (p.gunMag?.deagle || 0), shotgun: p.shells, rifle: p.rounds, bow: p.arrowCount };
     for (let i = 0; i < 10; i++) {
       const s = p.hotbar[i], c = hud._hb[i], owned = p.slotOwned(s);
-      c.ic.textContent = s && s.key === 'deagle' && p.gunslingerLevel ? '🔫🔫' : s ? s.ic : '';
+      c.ic.textContent = s && s.key === 'axe' && p.berserkerLevel ? '🪓🪓' : s && s.key === 'deagle' && p.gunslingerLevel ? '🔫🔫' : s ? s.ic : '';
       c.cell.style.display = (s && owned) ? '' : 'none';   // only show weapons you actually have — no grey empties
       const sel = s && s.key === p.currentWeapon;
       c.cell.style.borderColor = sel ? '#ffe08a' : '#8b8b8b';

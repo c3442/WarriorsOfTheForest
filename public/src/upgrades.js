@@ -29,7 +29,7 @@
 
   function applyDerived() {
     const p = P(); if (!p || !p.up) return;
-    p.speedMult = 1 + p.up.swift * 0.12;
+    p.speedMult = (p.classSpeedMult || 1) * (1 + p.up.swift * 0.12);
     p.bowDmgBonus = p.up.sharp * 2;
   }
 

@@ -213,6 +213,12 @@
     g.userData.rest = g.rotation.clone();
     g.userData.home = g.position.clone();
     player.axe = g;
+    // Mirror the whole swing in camera space, keeping the same local rest pose.
+    const mirror = new THREE.Group();
+    mirror.scale.x = -1;
+    player.leftAxe = g.clone();
+    mirror.add(player.leftAxe);
+    camera.add(mirror);
   }
 
   function buildSword(camera) {
@@ -614,6 +620,9 @@
       m.crystal.color.setHex(0x140016); m.crystal.emissive.setHex(0xff1030); m.crystal.emissiveIntensity = 2.2;
     }
     player.axe.visible = which === 'axe';
+    player.leftAxe.visible = player.axe.visible && !!player.berserkerLevel;
+    player.leftAxe.rotation.copy(player.axe.userData.rest);
+    player.leftAxe.position.copy(player.axe.userData.home);
     if (player.sword) player.sword.visible = which === 'sword';
     if (player.shotgun) player.shotgun.visible = which === 'shotgun';
     if (player.rifle) player.rifle.visible = which === 'rifle';
@@ -653,7 +662,7 @@
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: player.gunslingerLevel ? '🔫 Dual pistols' : '🔫 Revolver' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: player.berserkerLevel ? '🪓 Dual axes' : '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: player.gunslingerLevel ? '🔫 Dual pistols' : '🔫 Revolver' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -736,10 +745,13 @@
     const leap = player.berserkerLevel >= 3;
     const rapid = player.gunslingerLevel >= 3;
     if (leap && player.grounded && !player.sleeping && !player.sitting) {
-      player.vy = JUMP * 1.6;
+      player.vy = JUMP * 2.4;
       player.grounded = false;
     }
-    if (rapid && player._t >= player.rapidUntil) {
+    if (rapid && player._t < player.rapidReadyAt) {
+      W.hud.toast('Quick Draw ready in ' + Math.ceil(player.rapidReadyAt - player._t) + 's');
+    } else if (rapid) {
+      player.rapidReadyAt = player._t + 15;
       player.rapidUntil = player._t + 10;
       W.hud.banner('🤠 QUICK DRAW', '3× pistol fire for 10 seconds', '#ffcf5c');
     }
@@ -808,6 +820,9 @@
     if ((player.unrivaledT || 0) > 0) cd /= 1.8;          // Unrivaled Strength: swing/fire 80% faster
     if (now - player.lastAttack + 1e-9 < cd) return;
     player.lastAttack = now;
+    if (player.currentWeapon === 'axe' && player.berserkerLevel) {
+      player.leftAxeSwing = !player.leftAxeSwing;
+    }
     player.swing = 0; // drives the swing / recoil animation
 
     if (player.currentWeapon === 'shotgun') { fireShotgun(); return; }
@@ -940,7 +955,7 @@
     else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
     player.popDamage(root.position, dmg);
   }
-  // --- Magazines & reloading: revolver 6 · rifle 30 · shotgun 8 · 3.2s each ----
+  // --- Magazines & reloading: revolver 6 · rifle 30 · shotgun 8 · dual pistols 12 ----
   const MAG = { deagle: 6, rifle: 30, shotgun: 8 };
   const RELOAD_SEC = 3.2;
   function gunReserve(w) { return w === 'deagle' ? player.deagleRounds : w === 'rifle' ? player.rounds : player.shells; }
@@ -959,7 +974,7 @@
     const m = player.gunMag || (player.gunMag = {});
     if (m[w] == null) fillMag(w);                         // first draw of this gun: load the mag for free
     if ((m[w] | 0) > 0) return true;
-    player.reload();                                      // empty mag -> begin a 3.2s reload
+    player.reload();                                      // empty mag -> begin reload
     return false;
   }
   function spendRound(w) { const m = player.gunMag; m[w] = (m[w] | 0) - 1; }
@@ -969,9 +984,9 @@
     const w = player.currentWeapon; if (!capacity(w) || player.reloading) return;
     if (magCount(w) >= capacity(w)) { if (W.hud) W.hud.toast('Magazine full 🔫'); return; }
     if (gunReserve(w) <= 0) { if (W.hud) W.hud.toast('No spare ammo to reload 🔫'); return; }
-    player.reloading = true; player.reloadT = RELOAD_SEC; player.reloadW = w;
+    player.reloading = true; player.reloadT = w === 'deagle' && player.gunslingerLevel ? 1.9 : RELOAD_SEC; player.reloadW = w;
     if (W.sfx && W.sfx.select) W.sfx.select();
-    if (W.hud) W.hud.toast('🔄 Reloading… (3.2s)');
+    if (W.hud) W.hud.toast('🔄 Reloading… (' + player.reloadT + 's)');
   };
   player.stepReload = function (dt) {
     if (!player.reloading) return;
@@ -1121,13 +1136,15 @@
         const e = W.enemies.list.find((x) => x.group === root);
         const headY = root.position.y + (W.enemies.headY ? W.enemies.headY(e) : 1.7);
         const head = Math.abs(hits[0].point.y - headY) < 0.5;
-        let dmg = 150 * (player.gunDmgMult || 1) * (player.headMult || 1) * damageMultiplier(); if (head) dmg = Math.round(dmg * 1.5);
+        const base = player.gunslingerLevel ? (head ? 40 : 30) : (head ? 225 : 150);
+        let dmg = base * (player.gunDmgMult || 1) * (player.headMult || 1) * damageMultiplier();
+        if (head) dmg = Math.round(dmg);
         if (W.net && W.net.role === 'client') W.net.sendHit(root.userData.id, dmg);
         else { const killed = W.enemies.damage(root, dmg, player.pos); if (killed) player.creditKill(root.userData.kind); }
         player.popDamage(root.position, dmg, head);
         if (head) { if (W.hud) W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
         if (player.bulletRefund && Math.random() < player.bulletRefund) refundRound('deagle');   // Gunslinger refund
-      } else if (root && root.userData.type === 'villager') { hitVillager(root, Math.round(150 * (player.gunDmgMult || 1))); }
+      } else if (root && root.userData.type === 'villager') { hitVillager(root, Math.round((player.gunslingerLevel ? 30 : 150) * (player.gunDmgMult || 1))); }
     }
     const dir = player.camera.getWorldDirection(new THREE.Vector3());
     const start = player.camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 0.6);
@@ -1363,7 +1380,16 @@
       return;
     }
     player.hasAxe = true;
+    if (player.gunslingerLevel && player.currentWeapon === 'deagle') {
+      equipWeapon('deagle');
+      W.hud.toast('Dual pistols · Axe · 5 cooked meat · 4 chips');
+      return;
+    }
     equipWeapon('axe');
+    if (player.berserkerLevel) {
+      W.hud.toast('Dual axes · 5 cooked meat · 4 chips');
+      return;
+    }
     if (W.hud) { W.hud.banner('🎒 STARTER KIT', 'Axe · 5 Cooked Meat · 4 Chips', '#ffd873'); W.hud.toast('🪓 Axe  ·  🍖 x5 cooked meat  ·  🍟 x4 chips (E to eat)'); }
     return;
   };
@@ -3127,7 +3153,7 @@
     if (player.cupids) player.stepCupids(dt);                                  // Kawaii's cupid swarm
     if (player.spartanCap > 0 && !player.spartans) player.summonSpartans();     // Ares: rally the phalanx once
     if (player.spartans) player.stepSpartans(dt);                              // Ares' Spartan phalanx
-    if (player.reloading) player.stepReload(dt);                               // gun reload timer (3.2s)
+    if (player.reloading) player.stepReload(dt);                               // gun reload timer
     if (player.cats) player.stepCats(dt);                                      // Cat Master's cat swarm
     if (player.isHunter && !player._hunterStarted) { player._hunterStarted = true; player.spawnAlphaWolf(); }   // Hunter's starting alpha wolf
     if (player.wolves) player.stepWolves(dt);                                  // Hunter's alpha-wolf pack
@@ -3402,8 +3428,14 @@
   }
 
   function animateAxe(dt, moving) {
-    const w = player.weapon;
+    let w = player.weapon;
     if (!w) return;
+    if (w === player.axe && player.berserkerLevel) {
+      const idle = player.leftAxeSwing ? player.axe : player.leftAxe;
+      idle.rotation.copy(player.weaponRest);
+      idle.position.copy(player.weaponHome);
+      if (player.leftAxeSwing) w = player.leftAxe;
+    }
     if (w === player.deagle && player.gunslingerLevel) {
       for (const pistol of [w, player.leftPistol]) {
         const { rest, home, shotAt } = pistol.userData;

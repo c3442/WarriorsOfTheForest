@@ -19,14 +19,14 @@
     berserker: {
       id: 'berserker', stars: 3, name: 'Berserker', emoji: '🪓', cost: 0, free: true,
       blurb: 'Fight harder as your health falls. One guaranteed revive per run.',
-      perks: ['50 max HP at every level · +1% damage per 1% HP missing', 'Revive once at half HP', 'Co-op teammates deal 20% more damage', 'Lv3 · T to leap high · Shift+T to tame'],
-      spawnHealth: 50,
+      perks: ['Dual axes · swing right and left in turn', '1.5× movement speed', '50 max HP at every level · +1% damage per 1% HP missing', 'Revive once at half HP', 'Co-op teammates deal 20% more damage', 'Lv3 · T to leap high · WASD to steer in midair · Shift+T to tame'],
+      spawnHealth: 50, speedMult: 1.5, axe: true,
     },
     gunslinger: {
       id: 'gunslinger', stars: 3, name: 'Gunslinger', emoji: '🤠', cost: 0, free: true,
       blurb: 'Hold attack to fire alternating pistols.',
-      perks: ['Dual pistols · 12 shots per reload · 120 rounds', 'Lv3 · 50% faster pistols', 'Lv3 · T for 3× pistol speed for 10 seconds · Shift+T to tame'],
-      deagle: 120,
+      perks: ['75 HP · 1.5× movement speed', 'Dual pistols · 30 body damage · 40 headshot damage', '12 shots · 120 rounds · 1.9s reload', 'Lv3 · 50% faster pistols', 'Lv3 · T for 3× pistol speed for 10 seconds · 15s cooldown from activation · Shift+T to tame'],
+      spawnHealth: 75, speedMult: 1.5, deagle: 120,
     },
     soldier: {
       id: 'soldier', stars: 2, name: 'Soldier', emoji: '🪖', cost: 50,
@@ -313,13 +313,16 @@
       p.gunslingerLevel = ids.includes('gunslinger') ? classes.level('gunslinger') : 0;
       p.rageRevive = !!p.berserkerLevel;
       p.rapidUntil = 0;
+      p.rapidReadyAt = 0;
       p.nextLeft = false;
+      p.leftAxeSwing = true; // first accepted swing toggles to the right
       p.pistolHeld = false;
       if (d.id !== 'villager') p.skin = d.id;   // every class wears its own skin (villager keeps the boy/girl pick)
       p.speedMult = d.speedMult || 1;
       p.sightMult = d.sightMult || 1;
-      p.maxHealth = d.spawnHealth || 100;
-      if (d.spawnHealth) p.health = d.spawnHealth;
+      // Berserker keeps its health penalty even when paired with Gunslinger.
+      p.maxHealth = p.berserkerLevel ? DEFS.berserker.spawnHealth : (d.spawnHealth || 100);
+      p.health = p.maxHealth;
       if (d.rifle) { p.hasRifle = true; p.rounds = d.rifle; if (!d.hunterPets) p.currentWeapon = 'rifle'; }
       p.aimbot = !!d.aimbot;   // Soldier: shots auto-lock to the nearest foe
       if (d.deagle) { p.hasDeagle = true; p.deagleRounds = d.deagle; }   // Ranger: bottomless Deagle
@@ -373,18 +376,19 @@
       if (lvl > 1) {
         const hb = lvl === 2 ? 1.8 : 3.2;           // health & summon boost
         const sb = lvl === 2 ? 1.3 : 1.7;           // speed boost
-        if (!p.berserkerLevel) p.maxHealth = Math.round(p.maxHealth * hb);
+        if (!p.berserkerLevel && !p.gunslingerLevel) p.maxHealth = Math.round(p.maxHealth * hb);
         p.health = p.maxHealth;
-        if (p.speedMult) p.speedMult *= sb;
+        if (p.speedMult && !p.berserkerLevel && !p.gunslingerLevel) p.speedMult *= sb;
         if (p.knightSummons) p.knightSummons = Math.round(p.knightSummons * hb);
         if (p.spartanCap) p.spartanCap = Math.round(p.spartanCap * hb);
         if (p.rounds) p.rounds = Math.round(p.rounds * hb);
         if (p.reviveChance) p.reviveChance = Math.min(1, p.reviveChance + (lvl - 1) * 0.22);
         if (p.attackDmg) p.attackDmg = Math.round(p.attackDmg * (lvl === 2 ? 1.6 : 2.5));
       }
+      p.classSpeedMult = p.speedMult;
       if (p.isVampire) { const vm = lvl === 1 ? 1 : (lvl === 2 ? 1.8 : 3.2); p._vampDayHp = Math.round(5000 * vm); p._vampNightHp = Math.round(15000 * vm); }
       // multiclass: start holding the PRIMARY (slot-1) class's weapon if it grants one
-      const pw = p.gunslingerLevel ? 'deagle' : classWeapon(ids[0]); if (pw) p.currentWeapon = pw;
+      const pw = classWeapon(ids[0]) || (p.gunslingerLevel ? 'deagle' : null); if (pw) p.currentWeapon = pw;
       return d;
     },
   });
