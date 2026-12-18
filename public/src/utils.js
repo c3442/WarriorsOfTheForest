@@ -8,7 +8,7 @@
     ROCK_COUNT: 300,
     BUSH_COUNT: 560,
     EYE_HEIGHT: 1.7,
-    DAY_LENGTH: 260,       // full cycle: shorter days — ~3 min day + ~1.2 min night
+    DAY_LENGTH: 45,        // full day+night cycle = 45 seconds
     PLAYER_RADIUS: 0.45,
     WATER_LEVEL: -2.0,     // terrain below this fills with water
   };
