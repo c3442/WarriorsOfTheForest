@@ -86,7 +86,7 @@
       if (e.code === 'KeyX') player.switchWeapon();
       if (e.code === 'KeyE') player.eat();
       if (e.code === 'KeyF') player.interactF();
-      if (e.code === 'KeyV' && OWNER) player.teleportVillage();   // owner-only: warp to the village
+      if (e.code === 'KeyV' && !e.repeat) { if (player.isMedic) player.useMedkit(); else if (OWNER) player.teleportVillage(); }   // Medic: medkit · owner-only: warp to the village
       if (e.code === 'KeyO' && OWNER && player.active && W.coins) {   // owner-only: drop a treeling coin just ahead
         const d = player.camera.getWorldDirection(new THREE.Vector3()); d.y = 0; if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
         W.coins.place(player.pos.x + d.x * 2.5, player.pos.z + d.z * 2.5, 1);
@@ -95,8 +95,8 @@
       if (e.code === 'KeyG') player.grab();
       if (e.code === 'KeyH' && e.shiftKey) {
         if (!e.repeat) W.forestMist.throwMist();
-      } else if (e.code === 'KeyH') { if (player.lubu) player.toggleRedHareSpeed(); else player.dropBerry(); }
-      if (e.code === 'KeyB') { if (player.canFly) player.toggleFly(); else player.useBandaid(); }
+      } else if (e.code === 'KeyH' && !e.repeat) { if (player.lubu) player.toggleRedHareSpeed(); else if (player.isMedic && !e.altKey) player.throwMedMist(); else player.dropBerry(); }
+      if (e.code === 'KeyB' && !e.repeat) { if (player.canFly) player.toggleFly(); else player.useBandaid(); }
       if (e.code === 'KeyZ') player.zipTent();
       if (e.code === 'KeyK') {
         if (player.isCatMaster) { player.spawnCat(); }   // 🐱 Cat Master: K conjures a cat
@@ -1392,7 +1392,7 @@
     player.starterBox = { opened: true };                    // mark done so the F-prompt never shows
     if (player.noAxe) {                                       // ⛑️ Medic: no axe — fists only, keeps their bandages
       equipWeapon('fists');
-      if (W.hud) { W.hud.banner('⛑️ MEDIC KIT', '2 Bandages · 5 Cooked Meat · 4 Chips · no axe', '#8fd36a'); W.hud.toast('🩹 x2 bandages · 🍖 x5 cooked meat · 🍟 x4 chips'); }
+      if (W.hud) { W.hud.banner('⛑️ MEDIC KIT', 'B bandage · V medkit · H team mist', '#8fd36a'); W.hud.toast('Treat nearby teammates first, then yourself'); }
       return;
     }
     player.hasAxe = true;
@@ -1914,29 +1914,91 @@
     }
   };
 
+  function canTreat() {
+    return player.active && player.alive && !player.ghost && !player.downed && !player.sleeping;
+  }
+  function medicHealOrRevive(kit) {
+    if (!canTreat() || !player.isMedic) return;
+    const stock = kit ? 'medkits' : 'bandaids';
+    const label = kit ? 'Medkit' : 'Bandage';
+    if (!player[stock]) { W.hud.toast(label + ' supply empty'); return; }
+    let result = W.net?.useAid(player.pos, kit);
+    if (!result) {
+      const amount = Math.min(kit ? 99 : 35, player.maxHealth - player.health);
+      if (amount <= 0) { W.hud.toast('Already at full health'); return; }
+      player.health += amount;
+      result = '+' + Math.round(amount) + ' HP';
+      if (W.sfx?.drink) W.sfx.drink();
+    }
+    player[stock]--;
+    W.hud.toast('⛑️ ' + label + ' · ' + result + ' · ' + player[stock] + ' left');
+  }
+  player.useMedkit = () => medicHealOrRevive(true);
+
+  // H is a limited team-wide heal. Shift+H still throws the area-based Forest Mist.
+  const _mists = [];
+  player.throwMedMist = function () {
+    if (!canTreat() || !player.isMedic || !player.scene) return;
+    if (!player.medMists) { W.hud.toast('No team mist left'); return; }
+    if (player._mistRegenT > 0) { W.hud.toast('Team mist already active'); return; }
+    player.medMists--;
+    const d = player.camera.getWorldDirection(new THREE.Vector3()); d.y = 0; if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
+    const x = player.pos.x + d.x * 6, z = player.pos.z + d.z * 6, y = W.world.heightAt(x, z);
+    const cloud = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0x8fffb0, transparent: true, opacity: 0.35, depthWrite: false });
+    for (let i = 0; i < 7; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(U.rand(1.0, 1.7), 10, 8), mat); b.position.set(U.rand(-1.8, 1.8), U.rand(0.6, 1.8), U.rand(-1.8, 1.8)); cloud.add(b); }
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.2, 0.25), new THREE.MeshBasicMaterial({ color: 0x65ffbb })); cross.position.y = 3; cloud.add(cross);
+    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 0.25), new THREE.MeshBasicMaterial({ color: 0x65ffbb })); cross2.position.y = 3; cloud.add(cross2);
+    cloud.position.set(x, y, z); player.scene.add(cloud);
+    _mists.push({ g: cloud, t: 0 });
+    player.startMistRegen(10);                                   // the Medic heals too
+    if (W.net && W.net.role && W.net.sendMist) W.net.sendMist(); // ...and every teammate
+    if (W.sfx && W.sfx.drink) W.sfx.drink();
+    W.hud.banner('🌫️ TEAM MIST', 'Whole team +2 HP every ½s for 10s', '#8fffb0');
+    W.hud.toast('🌫️ Team mist thrown (' + player.medMists + ' left)');
+  };
+  // receive (or start) a 10s team regen: +2 HP every 0.5s
+  player.startMistRegen = function (sec) { player._mistRegenT = Math.max(player._mistRegenT || 0, sec || 10); player._mistTick = 0; };
+  function stepMedMist(dt) {
+    if ((player._mistRegenT || 0) > 0) {
+      const elapsed = Math.min(dt, player._mistRegenT);
+      player._mistRegenT -= elapsed;
+      player._mistTick += elapsed;
+      while (player._mistTick >= 0.5 - 1e-9) {
+        player._mistTick -= 0.5;
+        if (player.alive && !player.downed && !player.ghost && player.health > 0)
+          player.health = Math.min(player.maxHealth, player.health + 2);
+      }
+    }
+    for (let i = _mists.length - 1; i >= 0; i--) {
+      const m = _mists[i]; m.t += dt; m.g.rotation.y += dt * 0.4;
+      const k = m.t / 10; m.g.children.forEach((c) => { if (c.material) c.material.opacity = Math.max(0, 0.35 * (1 - k)); });
+      if (m.t >= 10) {
+        player.scene.remove(m.g);
+        const materials = new Set();
+        for (const c of m.g.children) { c.geometry.dispose(); materials.add(c.material); }
+        for (const mat of materials) mat.dispose();
+        _mists.splice(i, 1);
+      }
+    }
+  }
+  player._stepMedMist = stepMedMist;
+
   // B: revive a downed teammate (co-op) or patch yourself up with a bandaid.
   player.useBandaid = function () {
-    if (!player.alive || player.downed) return;
-    const medic = player.isMedic;
-    // 1) revive a downed teammate (co-op) — the Medic reaches further and does it FREE
-    if (W.net && W.net.role && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, medic ? 4.0 : 2.8)) {
-      if (!medic) { if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; } player.bandaids -= 1; }
+    if (!canTreat()) return;
+    if (player.isMedic) return medicHealOrRevive(false);
+    if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; }
+    if (W.net?.role && W.net.anyDownedNear(player.pos, 2.8)) {
+      player.bandaids--;
       W.net.sendRevive();
-      W.hud.toast(medic ? '⛑️ Revived a teammate — free!' : 'Revived a teammate! 🩹');
+      W.hud.toast('Revived a teammate! 🩹');
       return;
     }
-    if (player.bandaids <= 0) { W.hud.toast('No bandaids — craft one (C → 0)'); return; }
-    // 2) Medic: heal the nearest LIVE teammate for 20% of their max HP
-    if (medic && W.net && W.net.role && W.net.healNearest && W.net.healNearest(player.pos, 6, 0.2)) {
-      player.bandaids -= 1; W.hud.toast('⛑️ Healed a teammate 🩹 +20%'); return;
-    }
-    // 3) heal yourself (Medic +20% of max, everyone else +50 flat)
-    if (player.health < (player.maxHealth || 100)) {
-      player.bandaids -= 1;
-      const amt = medic ? Math.round((player.maxHealth || 100) * 0.2) : 50;
-      player.health = U.clamp(player.health + amt, 0, player.maxHealth || 100);
-      W.hud.toast((medic ? '⛑️ Patched up 🩹 +' : 'Patched up 🩹 +') + amt + (medic ? ' (20%)' : ' health'));
-    } else { W.hud.toast('Already full health'); }
+    if (player.health >= player.maxHealth) { W.hud.toast('Already full health'); return; }
+    player.bandaids--;
+    player.health = Math.min(player.health + 50, player.maxHealth);
+    W.hud.toast('Patched up 🩹');
   };
 
   // Z: zip the nearest tent shut (works from outside too). Nothing can get in.
@@ -3115,12 +3177,11 @@
     }
     // Werewolf CLASS: 0.5× & fragile by day; at night 10×/11×/15× (by level) all stats + huge HP
     // Medic Lv2+: when a teammate goes DOWN, blaze at 30× speed for 30s to reach them
-    if (player.isMedic && player.alive && (player.classLevel || 1) >= 2) {
-      const down = !!(W.net && W.net.anyDownedNear && W.net.anyDownedNear(player.pos, 90));
+    if (player.medicLevel >= 2 && player.alive && !player.ghost) {
+      const down = W.net.fallenNearby(player.pos);
       if (down && !player._medicWasDown) { player._medicRushT = 30; if (W.hud && W.hud.banner) W.hud.banner('⛑️ MEDIC RUSH', '30× speed for 30s — reach the fallen!', '#8fd36a'); }
       player._medicWasDown = down;
-      if ((player._medicRushT || 0) > 0) { player._medicRushT -= dt; player.speedMult = 30; }
-      else player.speedMult = 1;
+      player._medicRushT = Math.max(0, player._medicRushT - dt);
     }
     if (player.isWerewolf && player.alive) {
       const night = W.world.isNight && W.world.isNight();
@@ -3173,7 +3234,8 @@
     if (player.cupids) player.stepCupids(dt);                                  // Kawaii's cupid swarm
     if (player.spartanCap > 0 && !player.spartans) player.summonSpartans();     // Ares: rally the phalanx once
     if (player.spartans) player.stepSpartans(dt);                              // Ares' Spartan phalanx
-    if (player.reloading) player.stepReload(dt);                               // gun reload timer
+    if (player.reloading) player.stepReload(dt);
+    player._stepMedMist(dt);
     if (player.cats) player.stepCats(dt);                                      // Cat Master's cat swarm
     if (player.isHunter && !player._hunterStarted) { player._hunterStarted = true; player.spawnAlphaWolf(); }   // Hunter's starting alpha wolf
     if (player.wolves) player.stepWolves(dt);                                  // Hunter's alpha-wolf pack
@@ -3255,7 +3317,7 @@
 
     const moving = fwd !== 0 || str !== 0;
     const wantSprint = k.ShiftLeft && moving && fwd > 0 && player.stamina > 1;
-    const speed = SPEED * (wantSprint ? SPRINT : 1) * (player.speedMult || 1) * (player._mount ? 2.2 : 1);   // horseback = fast
+    const speed = SPEED * (wantSprint ? SPRINT : 1) * (player._medicRushT > 0 ? 30 : player.speedMult || 1) * (player._mount ? 2.2 : 1);   // horseback = fast
 
     // Build Mode = spectator: fly + no-clip (move through walls, Space up / Shift down)
     const spectator = !!(W.builder && W.builder.isOn && W.builder.isOn());

@@ -89,9 +89,11 @@
       spawnHealth: 500, speedMult: 1.5, blade: true, attackDmg: 50,
     },
     medic: {
-      id: 'medic', stars: 5, name: 'Medic', emoji: '⛑️', cost: 500,
-      blurb: 'A battlefield medic — patches allies up fast and rushes to the fallen, but carries no axe and hits like a wet noodle.',
-      perks: ['🩹 Press B: heal a nearby teammate 20% HP (or +20% yourself) · free teammate revives', '⚡ Lv2: when a teammate goes DOWN, 30× speed for 30s to reach them', '🎒 Starts with 2 bandages · gets NO axe', '💔 Half melee damage · −50 max health'],
+      id: 'medic', stars: 5, name: 'Medic', emoji: '⛑️', cost: 0, free: true,
+      blurb: 'Revive nearby allies, patch wounds and heal the whole team with a mist grenade.',
+      perks: ['B · 2 bandages (+35 HP each)', 'V · 1 medkit (+99 HP)', 'Both prioritize a fallen ally within 4 m, then an injured ally within 6 m, then you',
+        'H · 1 team mist (+2 HP every half second for 10s)', 'Lv2 · Medic Rush gives 30× speed for 30s when an ally falls nearby',
+        'Lv3 · Start with an extra medkit and team mist', '50 starting HP · No starting axe · Half melee damage'],
       medic: true, spawnHealth: 50, noAxe: true, startBandaids: 2, dmgMult: 0.5,
     },
     valkyrie: {
@@ -174,7 +176,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['berserker', 'gunslinger'];
+  const ORDER = ['berserker', 'gunslinger', 'medic'];
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -349,9 +351,13 @@
       p.isCatMaster = !!d.catmaster;   // 🐱 secret: K spawns cats that buff you
       p.isWerewolf = !!d.werewolf;     // 🐺 weak by day, monstrous at night (scales with level)
       if (d.werewolf) p._wwBaseDmg = 150;
-      p.isMedic = !!d.medic;           // ⛑️ heals teammates, rushes to the fallen, no axe, weak fighter
-      if (d.noAxe) p.noAxe = true;
-      if (d.dmgMult) p.classDmgMult = d.dmgMult;   // half melee damage (uses the shared melee classDmgMult hook)
+      p.isMedic = !!d.medic;
+      p.medicLevel = p.isMedic ? classes.level('medic') : 0;
+      p.medkits = p.medMists = p.medicLevel === 3 ? 2 : Number(p.isMedic);
+      p._medicRushT = p._mistRegenT = p._mistTick = 0;
+      p._medicWasDown = false;
+      p.noAxe = !!d.noAxe;
+      p.classDmgMult = d.dmgMult || 1;
       if (d.startBandaids) p.bandaids = (p.bandaids || 0) + d.startBandaids;
       if (d.kawaii) {                                                     // Kawaii Fighter: Cupid's Bow + endless heart arrows
         p.hasBow = true; p.currentWeapon = 'bow'; p.arrowCount = 999999;

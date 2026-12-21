@@ -30,6 +30,7 @@
 
   // Per-class avatar skins: base humanoid recoloured + a signature hat/accessory.
   const CLASS_SKINS = {
+    medic:      { shirt: 0xe3fff4, pants: 0x206355, hat: 'cap' },
     berserker:  { shirt: 0xa43524, pants: 0x40291c, hat: 'helm', cape: 0x701c12 },
     gunslinger: { shirt: 0xc79242, pants: 0x293745, hat: 'brim' },
     scout:      { shirt: 0x4e9c3a, pants: 0x2f5a2c, hat: 'cap' },
@@ -237,6 +238,17 @@
   };
 
   function onHostData(conn, m) {
+    if (m.t === 'aid' || m.t === 'mist') {
+      const source = net.remote[conn.peer]?.pose;
+      if (!source?.medic || source.ghost || source.down) return;
+      if (m.t === 'mist') {
+        receiveMist();
+        net.sendMist(conn);
+      } else {
+        deliverAid(source, conn, m.target, m.revive, m.kit);
+      }
+      return;
+    }
     if (m.t === 'forestMist') {
       if (W.forestMist.bloom(m.x, m.y, m.z)) net.sendForestMist(m.x, m.y, m.z, conn);
       return;
@@ -287,6 +299,7 @@
       net.seed = m.seed; net.time = m.time; net.day = m.day;
       opts.onInit && opts.onInit(m.seed);
     } else if (m.t === 'snap') {
+      net.medicParty = m.medicParty || [];
       net.allyBerserker = !!m.allyBerserker;
       net.time = m.time; net.day = m.day; net.enemySnap = m.e;
       for (const id in m.p) { const p = m.p[id]; ensureAvatar(id).pose = p; setRemoteName(id, p.name); setRemoteSkin(id, p.skin); }
@@ -307,8 +320,10 @@
       const total = (W.classes && W.classes.addCoins) ? W.classes.addCoins(coins) : ((W.player.treelingCoins || 0) + coins);
       if (W.player) W.player.treelingCoins = total;
       if (W.hud && W.hud.toast) W.hud.toast('🪙 The maker gave you ' + coins + ' coins! (' + total + ')');
-    } else if (m.t === 'heal') {
-      if (W.player) { const h = Math.round((W.player.maxHealth || 100) * (m.pct || 0.2)); W.player.health = Math.min(W.player.maxHealth || 100, (W.player.health || 0) + h); if (W.hud && W.hud.toast) W.hud.toast('⛑️ A Medic healed you +' + h + '!'); }
+    } else if (m.t === 'mist') {
+      receiveMist();
+    } else if (m.t === 'aid') {
+      receiveAid(m.revive, m.kit);
     }
   }
 
@@ -326,17 +341,69 @@
     return false;
   };
   net.sendRevive = function () { for (const c of net._conns) { if (c.open) c.send({ t: 'revive' }); } };
-  // Medic: heal the nearest LIVE teammate within range for pct of their max HP. Returns true if one was healed.
-  net.healNearest = function (pos, range, pct) {
-    let bestId = null, bd = range || 6;
-    for (const id in net.remote) {
-      const r = net.remote[id]; if (!r.pose || r.pose.down) continue;
-      const d = Math.hypot(r.pose.x - pos.x, r.pose.z - pos.z);
-      if (d < bd) { bd = d; bestId = id; }
+  function receiveMist() {
+    W.player.startMistRegen(10);
+    W.hud.toast('🌫️ Team mist · +2 HP every half second for 10s');
+  }
+  net.sendMist = function (sender) {
+    for (const c of net._conns) if (c.open && c !== sender) c.send({ t: 'mist' });
+  };
+
+  // Only the host has direct connections to every player.
+  function party(exclude) {
+    const allies = [];
+    if (exclude) {
+      const p = W.player;
+      allies.push({ id: 'host', x: p.pos.x, z: p.pos.z, ghost: p.ghost, down: p.downed, hurt: p.health < p.maxHealth });
     }
-    if (!bestId) return false;
-    for (const c of net._conns) { if (c.peer === bestId && c.open) { c.send({ t: 'heal', pct: pct || 0.2 }); return true; } }
-    return false;
+    for (const c of net._conns) {
+      const pose = net.remote[c.peer]?.pose;
+      if (!c.open || c === exclude || !pose) continue;
+      const { x, z, ghost, down, hurt } = pose;
+      allies.push({ id: c.peer, x, z, ghost, down, hurt });
+    }
+    return allies;
+  }
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const fallen = a => !!(a.down || a.ghost);
+  function receiveAid(revive, kit) {
+    const p = W.player;
+    if (revive) {
+      if (p.ghost) p.reviveGhost();
+      else if (p.downed) p.revive();
+    } else if (p.alive && !p.ghost && !p.downed) {
+      const amount = Math.min(kit ? 99 : 35, p.maxHealth - p.health);
+      if (amount <= 0) return;
+      p.health += amount;
+      W.hud.toast('⛑️ Medic healed you +' + Math.round(amount) + ' HP');
+    }
+  }
+  function deliverAid(source, sender, target, revive, kit) {
+    const ally = party(sender).find(a => a.id === target);
+    if (!ally || distance(source, ally) > (revive ? 4 : 6) || fallen(ally) !== revive || (!revive && !ally.hurt)) return false;
+    if (target === 'host') receiveAid(revive, kit);
+    else net._conns.find(c => c.peer === target).send({ t: 'aid', revive, kit });
+    return true;
+  }
+  function medicAllies() {
+    return net.role === 'host' ? party(null) : (net.medicParty || []);
+  }
+  net.fallenNearby = pos => !!net.role && medicAllies().some(a => fallen(a) && distance(pos, a) <= 90);
+  net.useAid = function (pos, kit) {
+    if (!net.role) return null;
+    const allies = medicAllies().sort((a, b) => distance(pos, a) - distance(pos, b));
+    const ally = allies.find(a => fallen(a) && distance(pos, a) <= 4)
+      || allies.find(a => !fallen(a) && a.hurt && distance(pos, a) <= 6);
+    if (!ally) return null;
+    const revive = fallen(ally);
+    if (net.role === 'host') {
+      if (!deliverAid(pos, null, ally.id, revive, kit)) return null;
+    } else {
+      const host = net._conns[0];
+      if (!host?.open) return null;
+      host.send({ t: 'aid', target: ally.id, revive, kit });
+    }
+    return revive ? 'Revived a teammate' : 'Healed a teammate';
   };
 
   // Nearest living teammate's position (a ghost flies to one to revive).
@@ -396,11 +463,11 @@
       // Clients receive only the host pose, so relay the bonus separately.
       const sources = net._conns.filter(c => c.open && net.remote[c.peer]?.pose?.berserker);
       for (const conn of net._conns) {
-        if (conn.open) conn.send({ ...snap, allyBerserker: !!W.player.berserkerLevel || sources.some(c => c !== conn) });
+        if (conn.open) conn.send({ ...snap, medicParty: net.remote[conn.peer]?.pose?.medic ? party(conn) : undefined, allyBerserker: !!W.player.berserkerLevel || sources.some(c => c !== conn) });
       }
     } else if (net.role === 'client') {
       const conn = net._conns[0];
-      if (conn && conn.open) conn.send({ t: 'pose', berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
+      if (conn && conn.open) conn.send({ t: 'pose', medic: !!W.player.isMedic, hurt: W.player.health < W.player.maxHealth, berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
     }
   };
 

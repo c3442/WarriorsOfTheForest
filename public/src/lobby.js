@@ -374,6 +374,7 @@
   // describe what a Lv2/Lv3 upgrade improves for a class
   function upgradeSummary(id, lvl) {
     const d = W.classes.DEFS[id]; const hb = lvl === 2 ? 1.8 : 3.2, sb = lvl === 2 ? 1.3 : 1.7; const out = [];
+    if (id === 'medic') out.push(lvl === 2 ? 'Medic Rush · 30× speed for 30s' : '+1 medkit and +1 team mist');
     if (lvl === 3 && id === 'berserker') out.push('T · High leap');
     if (lvl === 3 && id === 'gunslinger') out.push('50% faster pistols · T for 3× speed for 10s every 15s');
     const fixedStats = id === 'berserker' || id === 'gunslinger';

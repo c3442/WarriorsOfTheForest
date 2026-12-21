@@ -7,7 +7,7 @@
   const hud = {};
 
   hud.init = function () {
-    ['hp', 'st', 'fd', 'th', 'todIcon', 'todLabel', 'dayNum', 'foeNum', 'woodNum', 'waterNum', 'berryNum', 'bandaidNum', 'killNum',
+    ['medicStock', 'hp', 'st', 'fd', 'th', 'todIcon', 'todLabel', 'dayNum', 'foeNum', 'woodNum', 'waterNum', 'berryNum', 'bandaidNum', 'killNum',
      'coinNum',
      'banner', 'flash', 'startOverlay', 'pauseOverlay', 'deadOverlay', 'deadStats',
      'craftPanel', 'craftWood', 'crow3', 'crow6', 'crow7', 'axeLv', 'axeCost', 'keyHelp',
@@ -71,6 +71,12 @@
     els.thFill.style.width = s.thirst + '%';
     els.waterNum.textContent = s.bottle + '/' + s.bottleMax;
     els.berryNum.textContent = s.berries + '/' + s.berryMax;
+    const p = W.player;
+    els.medicStock.hidden = !p.isMedic;
+    if (p.isMedic) {
+      const stock = 'B 🩹 ' + p.bandaids + ' · V 🧰 ' + p.medkits + ' · H 🌫️ ' + p.medMists;
+      if (els.medicStock.textContent !== stock) els.medicStock.textContent = stock;
+    }
     if (els.bandaidNum) els.bandaidNum.textContent = s.bandaids;
     const inf = (window.WOTF && window.WOTF.player && window.WOTF.player.ownerInfinite);   // owner: show ∞ not giant numbers
     const woodTxt = inf ? '∞' : s.wood, coinTxt = inf ? '∞' : (s.coins || 0);
