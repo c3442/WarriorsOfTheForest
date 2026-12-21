@@ -1,4 +1,4 @@
-/* Procedural sound effects — pure Web Audio, no asset files (works offline).
+/* Web Audio effects and streamed HUSS chant with an offline fallback.
    W.sfx.chop(), .hit(), .headshot(), .bow(), .shotgun(), .hurt(), .die(),
    .eat(), .drink(), .kill(), .craft(), .select(), .step(), .portal().
    The audio context is created lazily and resumed on the first user gesture
@@ -80,10 +80,49 @@
     }
   }
 
+  // @larpniverse chant via https://www.myinstants.com/en/instant/huss-huss-huss-534/
+  // Skip the preceding word and stop before the second repetition.
+  const chantUrl = 'https://www.myinstants.com/media/sounds/huss-huss-huss_LEJDb5h.mp3#t=0.26,1.24';
+  let clip = null, clipTimer;
+  function stopClip() {
+    if (!clip) return;
+    clearTimeout(clipTimer);
+    const old = clip;
+    clip = null;
+    old.pause();
+    if (master && !muted) master.gain.setTargetAtTime(.85, now(), .06);
+  }
+
   const sfx = {
     huss() {
       if (muted) return;
       sfx.resume();
+      if (!window.Audio) return sfx.hussFallback();
+      stopClip();
+      if (chantVoice) { chantVoice = null; window.speechSynthesis.cancel(); }
+      const sound = clip = new window.Audio();
+      sound.volume = 1;
+      sound.preload = 'auto';
+      const fail = () => {
+        if (clip !== sound) return;
+        stopClip();
+        if (!muted) sfx.hussFallback();
+      };
+      const finish = () => { if (clip === sound) stopClip(); };
+      sound.onended = sound.onpause = finish;
+      sound.onerror = fail;
+      sound.onplaying = () => {
+        if (clip !== sound || muted) { sound.pause(); return; }
+        if (master) master.gain.setTargetAtTime(.22, now(), .02);
+        clearTimeout(clipTimer);
+        clipTimer = setTimeout(finish, 1000);
+      };
+      clipTimer = setTimeout(fail, 3000);
+      sound.src = chantUrl;
+      sound.currentTime = .26;
+      sound.play().catch(fail);
+    },
+    hussFallback() {
       const speech = window.speechSynthesis;
       if (!speech || !window.SpeechSynthesisUtterance) return synthChant();
       if (chantVoice) speech.cancel();
@@ -120,6 +159,7 @@
     resume() { if (ctx() && ac.state === 'suspended') ac.resume(); },
     setMuted(m) {
       muted = m;
+      if (m) stopClip();
       if (master) {
         master.gain.cancelScheduledValues(now());
         master.gain.setValueAtTime(m ? 0 : 0.85, now());
