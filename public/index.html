@@ -47,6 +47,16 @@
   #info b{color:#fff;}
   #info .tod{font-size:18px;}
 
+  #medicRoster{position:fixed;left:16px;top:176px;max-height:calc(100vh - 295px);
+    text-align:left;background:var(--panel);padding:9px 11px;border-radius:10px;pointer-events:none;}
+  #medicRoster h3{margin:0 0 4px;color:#95ffc1;font-size:11px;letter-spacing:1.4px;}
+  #teamRows{display:grid;grid-auto-flow:column;grid-auto-columns:180px;gap:6px 14px;}
+  #teamRows div{display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center;font-size:13px;}
+  #teamRows span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  #teamRows b{font-variant-numeric:tabular-nums;font-size:12px;}
+  #teamRows i{grid-column:1/-1;height:5px;border-radius:3px;background:#ffffff25;overflow:hidden;}
+  #teamRows i::before{content:'';display:block;height:100%;width:var(--hp);background:var(--tint);transition:width .12s;}
+  @media(max-height:520px){#medicRoster{top:10px;left:174px;max-height:none;}#teamRows{grid-auto-columns:142px;}}
   /* Hotbar / wood */
   #res{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:14px;
     padding:8px 16px;background:var(--panel);border-radius:10px;font-size:15px;}
@@ -209,6 +219,7 @@
 </div>
 
 <div id="info">
+  <section id="medicRoster" hidden><h3>TEAM HEALTH</h3><div id="teamRows"></div></section>
   <div class="tod"><span id="todIcon">☀️</span> <b id="todLabel">Day</b></div>
   <div>Day <b id="dayNum">1</b></div>
   <div>Foes <b id="foeNum">0</b></div>
@@ -379,8 +390,8 @@
 <script src="src/enemies.js?v=190"></script>
 <script src="src/critters.js?v=190"></script>
 <script src="src/coins.js?v=190"></script>
-<script src="src/net.js?v=201"></script>
-<script src="src/hud.js?v=201"></script>
+<script src="src/net.js?v=202"></script>
+<script src="src/hud.js?v=202"></script>
 <script src="src/lobby.js?v=201"></script>
 <script src="src/forestMist.js?v=200"></script>
 <script src="src/main.js?v=200"></script>

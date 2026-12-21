@@ -354,13 +354,13 @@
     const allies = [];
     if (exclude) {
       const p = W.player;
-      allies.push({ id: 'host', x: p.pos.x, z: p.pos.z, ghost: p.ghost, down: p.downed, hurt: p.health < p.maxHealth });
+      allies.push({ id: 'host', name: net.myName, health: p.health, maxHealth: p.maxHealth, x: p.pos.x, z: p.pos.z, ghost: p.ghost, down: p.downed, hurt: p.health < p.maxHealth });
     }
     for (const c of net._conns) {
       const pose = net.remote[c.peer]?.pose;
       if (!c.open || c === exclude || !pose) continue;
-      const { x, z, ghost, down, hurt } = pose;
-      allies.push({ id: c.peer, x, z, ghost, down, hurt });
+      const { x, z, ghost, down, hurt, name, health, maxHealth } = pose;
+      allies.push({ id: c.peer, x, z, ghost, down, hurt, name, health, maxHealth });
     }
     return allies;
   }
@@ -388,10 +388,11 @@
   function medicAllies() {
     return net.role === 'host' ? party(null) : (net.medicParty || []);
   }
+  net.medicRoster = () => net.role && W.player.isMedic ? medicAllies() : [];
   net.fallenNearby = pos => !!net.role && medicAllies().some(a => fallen(a) && distance(pos, a) <= 90);
   net.useAid = function (pos, kit) {
     if (!net.role) return null;
-    const allies = medicAllies().sort((a, b) => distance(pos, a) - distance(pos, b));
+    const allies = medicAllies().slice().sort((a, b) => distance(pos, a) - distance(pos, b));
     const ally = allies.find(a => fallen(a) && distance(pos, a) <= 4)
       || allies.find(a => !fallen(a) && a.hurt && distance(pos, a) <= 6);
     if (!ally) return null;
@@ -467,7 +468,7 @@
       }
     } else if (net.role === 'client') {
       const conn = net._conns[0];
-      if (conn && conn.open) conn.send({ t: 'pose', medic: !!W.player.isMedic, hurt: W.player.health < W.player.maxHealth, berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
+      if (conn && conn.open) conn.send({ t: 'pose', health: W.player.health, maxHealth: W.player.maxHealth, medic: !!W.player.isMedic, hurt: W.player.health < W.player.maxHealth, berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
     }
   };
 

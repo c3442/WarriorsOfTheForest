@@ -7,7 +7,7 @@
   const hud = {};
 
   hud.init = function () {
-    ['medicStock', 'hp', 'st', 'fd', 'th', 'todIcon', 'todLabel', 'dayNum', 'foeNum', 'woodNum', 'waterNum', 'berryNum', 'bandaidNum', 'killNum',
+    ['medicRoster', 'teamRows', 'medicStock', 'hp', 'st', 'fd', 'th', 'todIcon', 'todLabel', 'dayNum', 'foeNum', 'woodNum', 'waterNum', 'berryNum', 'bandaidNum', 'killNum',
      'coinNum',
      'banner', 'flash', 'startOverlay', 'pauseOverlay', 'deadOverlay', 'deadStats',
      'craftPanel', 'craftWood', 'crow3', 'crow6', 'crow7', 'axeLv', 'axeCost', 'keyHelp',
@@ -64,6 +64,38 @@
     }
   };
 
+  // Reuse the rows as health changes. The local player's HP is already in #stats.
+  let rosterRefresh = 0;
+  hud.refreshMedicRoster = function () {
+    const allies = W.net.medicRoster();
+    els.medicRoster.hidden = !allies.length;
+    const list = els.teamRows;
+    while (list.childElementCount > allies.length) list.lastChild.remove();
+    if (!allies.length) return;
+    const space = window.innerHeight - (window.innerHeight <= 520 ? 110 : 326);
+    const rows = Math.max(1, Math.min(allies.length, Math.floor(space / 34)));
+    list.style.gridTemplateRows = 'repeat(' + rows + ', auto)';
+    allies.forEach((a, i) => {
+      let row = list.children[i];
+      if (!row) {
+        row = document.createElement('div');
+        row.append(document.createElement('span'), document.createElement('b'), document.createElement('i'));
+        list.appendChild(row);
+      }
+      const [name, value, bar] = row.children;
+      name.textContent = a.name || 'Teammate ' + (i + 1);
+      const known = Number.isFinite(a.health) && a.maxHealth > 0;
+      const hp = known ? Math.max(0, Math.min(a.maxHealth, Math.ceil(a.health))) : 0;
+      const ratio = known ? hp / a.maxHealth : 0;
+      const state = a.ghost ? 'Ghost' : a.down ? 'Down' : '';
+      value.textContent = state || (known ? hp + '/' + a.maxHealth + ' HP' : '—');
+      const tint = state ? '#c7bcff' : ratio <= .25 ? '#ff8080' : ratio <= .5 ? '#ffd572' : '#87efad';
+      value.style.color = tint;
+      bar.style.setProperty('--hp', (state ? 0 : ratio * 100) + '%');
+      bar.style.setProperty('--tint', tint);
+    });
+  };
+
   hud.update = function (s) {
     els.hpFill.style.width = (s.health / (s.maxHealth || 100) * 100) + '%';
     els.stFill.style.width = s.stamina + '%';
@@ -72,6 +104,11 @@
     els.waterNum.textContent = s.bottle + '/' + s.bottleMax;
     els.berryNum.textContent = s.berries + '/' + s.berryMax;
     const p = W.player;
+    const now = performance.now();
+    if (now >= rosterRefresh) {
+      hud.refreshMedicRoster();
+      rosterRefresh = now + 100;
+    }
     els.medicStock.hidden = !p.isMedic;
     if (p.isMedic) {
       const stock = 'B 🩹 ' + p.bandaids + ' · V 🧰 ' + p.medkits + ' · H 🌫️ ' + p.medMists;
