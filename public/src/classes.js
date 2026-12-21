@@ -114,13 +114,13 @@
     huss: automaticClass('huss', 'HUSS', '⚡'),
     godisreal: automaticClass('godisreal', 'GOD IS REAL', '✨'),
     kawaii: {
-      id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true,   // 🥚 secret: only appears if your name is Sophia
+      id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true, automatic: true,   // 🥚 secret: only appears if your name is Sophia
       blurb: 'A secret cupid warrior — endless love, and enemies who just can’t fight back. 💖',
       perks: ['💘 Cupid’s Bow — unlimited heart arrows', '💫 Heart arrows STUN foes for 2s', '💗 Hearts pop overhead & drop their defense 5s'],
       kawaii: true,
     },
     catmaster: {
-      id: 'catmaster', stars: 5, name: 'Cat Master', emoji: '🐱', cost: 0, hidden: true,   // 🥚 secret: only appears if your name is Vivian
+      id: 'catmaster', stars: 5, name: 'Cat Master', emoji: '🐱', cost: 0, hidden: true, automatic: true,   // 🥚 secret: only appears if your name is Vivian
       blurb: 'A secret feline commander — press K to conjure cats. Every cat makes you hit harder… but they’re fragile. 🐾',
       perks: ['🐱 Press K to spawn a cat (5s cooldown)', '💪 The more cats you have, the stronger you hit', '💔 Cats are fragile — foes one-shot them'],
       catmaster: true,
@@ -276,7 +276,7 @@
     // --- multiclass slots: equip up to 3 classes at once ---
     activeSlot: 0,
     setActiveSlot(i) { classes.activeSlot = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0)); },
-    slots() { return rawSlots().map((id) => (id && DEFS[id] && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
+    slots() { return rawSlots().map((id) => (id && DEFS[id] && !DEFS[id].automatic && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
     equippedIds() {
       const ids = [...new Set(classes.slots().filter(Boolean))];
       for (const id of classes.secretList()) {
@@ -285,7 +285,7 @@
       return ids;
     },
     slotOf(id) { return classes.slots().indexOf(id); },
-    isEquipped(id) { return classes.slots().indexOf(id) >= 0; },
+    isEquipped(id) { return classes.equippedIds().includes(id); },
     setSlot(i, id) {
       i = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0));
       if (id && (!classes.owned(id) || !secretOk(id))) return false;
@@ -402,7 +402,7 @@
       }
       // Apply automatic class stats after level scaling and class health penalties.
       p.weaponMult = 1;
-      const automatic = ids.map(id => DEFS[id]).find(def => def.automatic);
+      const automatic = ids.map(id => DEFS[id]).find(def => def.automatic && def.weaponMult);
       if (automatic) {
         p.health = p.maxHealth = automatic.spawnHealth;
         p.speedMult = automatic.speedMult;
