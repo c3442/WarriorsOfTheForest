@@ -9,6 +9,15 @@
   let OWNER = false; try { OWNER = LS.getItem('wotf_owner') === 'lin8up'; } catch (e) {}   // the maker has infinite coins
 
   // Class definitions. `villager` is the free default everyone starts with.
+  function automaticClass(id, name, emoji) {
+    return {
+      id, name, emoji, stars: 5, cost: 0, hidden: true, automatic: true,
+      blurb: 'Automatically active while your name is ' + name + '.',
+      perks: ['5× movement speed', '10× weapon damage', '5× health (500 HP)', 'Keeps all three equipment slots free'],
+      speedMult: 5, spawnHealth: 500, weaponMult: 10,
+    };
+  }
+
   const DEFS = {
     villager: {
       id: 'villager', stars: 2, name: 'Survivor', emoji: '🪓', cost: 0, free: true,
@@ -102,6 +111,8 @@
       perks: ['🪽 Press B to fly (low altitude)', '✨ Revive downed teammates 3× (co-op — swoop near them)', '❤️ 2,500 health', '⚔️ Valkyrie Blade — 500 body · 1,000 head'],
       spawnHealth: 2500, blade: true, attackDmg: 500, canFly: true, teamRevives: 3,
     },
+    huss: automaticClass('huss', 'HUSS', '⚡'),
+    godisreal: automaticClass('godisreal', 'GOD IS REAL', '✨'),
     kawaii: {
       id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true,   // 🥚 secret: only appears if your name is Sophia
       blurb: 'A secret cupid warrior — endless love, and enemies who just can’t fight back. 💖',
@@ -184,7 +195,13 @@
 
   // --- Multiclass: equip up to 3 classes at once (slots) ----------------------
   const KEY_SLOTS = 'wotf_classslots', MAX_SLOTS = 3;
-  function secretOk(id) { if (id === 'kawaii') return isSophia(); if (id === 'catmaster') return isVivian(); return true; }
+  const secretNames = { kawaii: 'sophia', catmaster: 'vivian', huss: 'huss', godisreal: 'god is real' };
+  let curName = null;
+  function secretOk(id) {
+    if (!DEFS[id]?.hidden) return true;
+    const name = curName ?? W.net?.myName ?? '';
+    return name.trim().toLowerCase() === secretNames[id];
+  }
   function rawSlots() {
     let a; try { a = JSON.parse(LS.getItem(KEY_SLOTS) || 'null'); } catch (e) { a = null; }
     if (!Array.isArray(a)) { const s = LS.getItem(KEY_SEL); a = [s && DEFS[s] ? s : null, null, null]; }   // migrate from the old single-select
@@ -222,24 +239,11 @@
     return null;
   }
 
-  // 🥚 secret class gate: the Kawaii Fighter only exists for players named "Sophia".
-  // `curName` tracks the name being typed in the lobby; falls back to the play name.
-  let curName = '';
-  function isSophia(name) {
-    const nm = (name != null ? name : (curName || (W.net && W.net.myName) || '')).toString().trim().toLowerCase();
-    return nm === 'sophia';
-  }
-  // 🥚 second secret: the Cat Master only exists for players named "Vivian".
-  function isVivian(name) {
-    const nm = (name != null ? name : (curName || (W.net && W.net.myName) || '')).toString().trim().toLowerCase();
-    return nm === 'vivian';
-  }
-
   // start with no coins — earn them all by killing bandits (5 kills = 1 coin)
   if (LS.getItem(KEY_COINS) == null) LS.setItem(KEY_COINS, '0');
 
   // Keep retired classes and their saved progress dormant.
-  const available = id => id === 'villager' || ORDER.includes(id);
+  const available = id => id === 'villager' || ORDER.includes(id) || (DEFS[id]?.hidden && secretOk(id));
 
   const classes = (W.classes = {
     DEFS, ORDER,
@@ -248,15 +252,13 @@
     addCoins(n) { const v = classes.coins() + (n | 0); classes.setCoins(v); return v; },
     owned(id) {
       if (!available(id)) return false;
-      if (id === 'villager' || DEFS[id].free) return true;   // free starter class
+      if (id === 'villager' || DEFS[id].free || DEFS[id].hidden) return true;   // free starter class
       if (OWNER) return true;                                 // the maker owns every class
-      if (id === 'kawaii') return isSophia();                 // 🥚 secret: Sophia only
-      if (id === 'catmaster') return isVivian();              // 🥚 secret: Vivian only
       return ownedSet().has(id);                              // otherwise: only what you bought/were granted
     },
     setName(n) { curName = n || ''; },                 // lobby feeds the live name box here
-    secretUnlocked() { return isSophia() || isVivian(); },   // any secret unlocked by the current name
-    secretList() { return []; },
+    secretUnlocked() { return classes.secretList().length > 0; },
+    secretList() { return Object.keys(secretNames).filter(secretOk); },
     // --- class levels: Lv1 base, Lv2 = 2x price, Lv3 = 5x price, each way stronger ---
     level(id) { if (id === 'president') return 3; let m; try { m = JSON.parse(LS.getItem(KEY_LVLS) || '{}'); } catch (e) { m = {}; } return Math.max(1, Math.min(3, m[id] || 1)); },   // 👑 President is always max level
     upgradeCost(id) { const d = DEFS[id]; if (!d) return null; const lv = classes.level(id); if (lv >= 3) return null; if (d.free && ORDER.includes(id)) return 0; const base = d.cost || 100; return base * (lv === 1 ? 2 : 5); },
@@ -275,12 +277,19 @@
     activeSlot: 0,
     setActiveSlot(i) { classes.activeSlot = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0)); },
     slots() { return rawSlots().map((id) => (id && DEFS[id] && classes.owned(id) && secretOk(id)) ? id : null); },   // sanitized
-    equippedIds() { const seen = {}, out = []; for (const id of classes.slots()) if (id && !seen[id]) { seen[id] = 1; out.push(id); } return out; },   // off → nobody is equipped → Survivor
+    equippedIds() {
+      const ids = [...new Set(classes.slots().filter(Boolean))];
+      for (const id of classes.secretList()) {
+        if (DEFS[id].automatic && !ids.includes(id)) ids.push(id);
+      }
+      return ids;
+    },
     slotOf(id) { return classes.slots().indexOf(id); },
     isEquipped(id) { return classes.slots().indexOf(id) >= 0; },
     setSlot(i, id) {
       i = Math.max(0, Math.min(MAX_SLOTS - 1, i | 0));
       if (id && (!classes.owned(id) || !secretOk(id))) return false;
+      if (DEFS[id]?.automatic) return true;
       const a = rawSlots();
       if (id) for (let k = 0; k < a.length; k++) if (a[k] === id && k !== i) a[k] = null;   // a class can't sit in two slots
       a[i] = id || null;
@@ -390,6 +399,14 @@
         if (p.rounds) p.rounds = Math.round(p.rounds * hb);
         if (p.reviveChance) p.reviveChance = Math.min(1, p.reviveChance + (lvl - 1) * 0.22);
         if (p.attackDmg) p.attackDmg = Math.round(p.attackDmg * (lvl === 2 ? 1.6 : 2.5));
+      }
+      // Apply automatic class stats after level scaling and class health penalties.
+      p.weaponMult = 1;
+      const automatic = ids.map(id => DEFS[id]).find(def => def.automatic);
+      if (automatic) {
+        p.health = p.maxHealth = automatic.spawnHealth;
+        p.speedMult = automatic.speedMult;
+        p.weaponMult = automatic.weaponMult;
       }
       p.classSpeedMult = p.speedMult;
       if (p.isVampire) { const vm = lvl === 1 ? 1 : (lvl === 2 ? 1.8 : 3.2); p._vampDayHp = Math.round(5000 * vm); p._vampNightHp = Math.round(15000 * vm); }

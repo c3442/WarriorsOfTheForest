@@ -422,7 +422,7 @@
     order.forEach((id) => {
       const d = K.DEFS[id], owned = K.owned(id), si = K.slotOf ? K.slotOf(id) : -1, equipped = si >= 0;
       const rest = equipped ? 'rgba(60,140,80,.14)' : 'rgba(255,255,255,.03)';
-      const badge = equipped ? '<span style="color:#8fd36a;font-weight:bold;font-size:12px;">✓ SLOT ' + (si + 1) + '</span>'
+      const badge = d.automatic ? '<b style="color:#8fd36a">✓ ACTIVE</b>' : equipped ? '<span style="color:#8fd36a;font-weight:bold;font-size:12px;">✓ SLOT ' + (si + 1) + '</span>'
         : owned ? '<span style="color:#8fbfff;font-weight:bold;font-size:12px;">OWNED</span>'
         : '<span style="color:#ffd873;font-weight:bold;font-size:14px;">🪙 ' + d.cost + '</span>';
       rows += '<div data-view="' + id + '" style="display:flex;gap:12px;align-items:center;background:' + rest + ';border:1px solid ' + (equipped ? '#8fd36a' : '#2f4560') + ';border-radius:11px;padding:11px 14px;margin-bottom:8px;cursor:pointer;" ' +
@@ -471,11 +471,11 @@
         '<div style="font-size:12.5px;color:#9fb4cc;margin-top:4px;line-height:1.4;">' + d.blurb + '</div></div></div>' +
       '<div style="font-size:12px;font-weight:bold;letter-spacing:1.5px;color:#8fd36a;margin:4px 0 8px;">⚡ ABILITIES</div>' +
       '<ul style="margin:0 0 16px;padding-left:20px;font-size:14px;color:#dfeaf5;line-height:1.5;">' + perks + '</ul>' +
-      classAction(id) + upgradeAction(id);
+      (d.automatic ? '<b style="color:#8fd36a">✓ Automatically equipped</b>' : classAction(id) + upgradeAction(id));
   }
   function refreshClasses() {
     if (!classesPanel || !W.classes) return;
-    if (classesView && !W.classes.DEFS[classesView]) classesView = null;
+    if (classesView && (!W.classes.DEFS[classesView] || (W.classes.DEFS[classesView].hidden && !W.classes.owned(classesView)))) classesView = null;
     classesPanel.innerHTML = classesView ? renderClassDetail(classesView) : renderClassList();
     classesPanel.querySelectorAll('[data-view]').forEach((el) => { el.onclick = () => { classesView = el.dataset.view; lastUpgrade = null; refreshClasses(); }; });
     const back = classesPanel.querySelector('[data-back]'); if (back) back.onclick = () => { classesView = null; lastUpgrade = null; refreshClasses(); };

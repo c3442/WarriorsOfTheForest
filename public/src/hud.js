@@ -64,6 +64,12 @@
     }
   };
 
+  function allyTint(a) {
+    if (a.ghost || a.down) return '#c7bcff';
+    const ratio = a.maxHealth > 0 ? a.health / a.maxHealth : 1;
+    return ratio <= .25 ? '#ff8080' : ratio <= .5 ? '#ffd572' : '#87efad';
+  }
+
   // Reuse the rows as health changes. The local player's HP is already in #stats.
   let rosterRefresh = 0;
   hud.refreshMedicRoster = function () {
@@ -83,13 +89,13 @@
         list.appendChild(row);
       }
       const [name, value, bar] = row.children;
-      name.textContent = a.name || 'Teammate ' + (i + 1);
+      name.textContent = (i + 1) + ' · ' + (a.name || 'Teammate');
       const known = Number.isFinite(a.health) && a.maxHealth > 0;
       const hp = known ? Math.max(0, Math.min(a.maxHealth, Math.ceil(a.health))) : 0;
       const ratio = known ? hp / a.maxHealth : 0;
       const state = a.ghost ? 'Ghost' : a.down ? 'Down' : '';
       value.textContent = state || (known ? hp + '/' + a.maxHealth + ' HP' : '—');
-      const tint = state ? '#c7bcff' : ratio <= .25 ? '#ff8080' : ratio <= .5 ? '#ffd572' : '#87efad';
+      const tint = allyTint(a);
       value.style.color = tint;
       bar.style.setProperty('--hp', (state ? 0 : ratio * 100) + '%');
       bar.style.setProperty('--tint', tint);
@@ -186,7 +192,43 @@
     if (W.world && W.world.outposts) {                            // bandit outposts (amber-red)
       for (const o of W.world.outposts) { if (o.found) dot(o.x, o.z, '#ff8c3a', 3.4); }
     }
-    if (W.net && W.net.remote) {
+    if (p.isMedic && W.net?.role) {
+      // Use the same order as the health panel, including guests behind the host.
+      const placed = [{ x: c, y: c }];
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      W.net.medicRoster().forEach((ally, index) => {
+        const dx = ally.x - p.pos.x, dz = ally.z - p.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (!Number.isFinite(dist)) return;
+        const angle = Math.atan2(dz, dx);
+        const radius = Math.min(dist * sc, R - 9);
+        const anchorX = c + radius * Math.cos(angle), anchorY = c + radius * Math.sin(angle);
+        let x = anchorX, y = anchorY;
+        // Fan out clustered labels and keep a line to the true location.
+        for (let j = 0; j <= 40; j++) {
+          if (Math.hypot(x - c, y - c) <= R - 8 && placed.every(q => Math.hypot(q.x - x, q.y - y) >= 15)) break;
+          if (j === 40) { x = anchorX; y = anchorY; break; }
+          const offset = 16 * (1 + Math.floor(j / 10));
+          x = anchorX + offset * Math.cos(angle + j * Math.PI / 5);
+          y = anchorY + offset * Math.sin(angle + j * Math.PI / 5);
+        }
+        placed.push({ x, y });
+        ctx.strokeStyle = allyTint(ally);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(dist > RANGE ? c + R * Math.cos(angle) : anchorX,
+                   dist > RANGE ? c + R * Math.sin(angle) : anchorY);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = allyTint(ally); ctx.fill();
+        ctx.strokeStyle = '#102124'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#102124';
+        ctx.fillText(String(index + 1), x, y + .5, 12);
+      });
+    } else if (W.net && W.net.remote) {
       for (const id in W.net.remote) {                            // teammates (cyan) — always shown
         const r = W.net.remote[id];
         if (r && r.pose) dot(r.pose.x, r.pose.z, '#56d3ff', 4.2);

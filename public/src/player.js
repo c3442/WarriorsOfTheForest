@@ -45,7 +45,7 @@
 
   const SPEED = 5.2, SPRINT = 1.7, GRAV = 20, JUMP = 7.9;   // a bit higher: hop over barricades
   const ATTACK_CD = 0.45;
-  function axeDamage(head) { return (head ? 25 : 15) + 2 * player.axeLevel; }
+  function axeDamage(head) { return (head ? 25 : 15) + 2 * player.axeLevel + (player.isCatMaster ? (player.cats?.length || 0) * 4 : 0); }
 
   player.init = function (camera, dom, scene) {
     player.camera = camera;
@@ -769,7 +769,7 @@
       ? Object.values(W.net.remote).some(r => r.pose && r.pose.berserker)
       : W.net.role === 'client' && W.net.allyBerserker);
     const rage = player.berserkerLevel ? 2 - U.clamp(player.health / player.maxHealth, 0, 1) : 1;
-    return (player.teamMult || 1) * rage * (ally ? 1.2 : 1);
+    return (player.weaponMult || 1) * (player.teamMult || 1) * rage * (ally ? 1.2 : 1);
   }
 
   player.pressAttack = function (held) {
@@ -1396,6 +1396,11 @@
       return;
     }
     player.hasAxe = true;
+    if (player.isKawaii && player.currentWeapon === 'bow') {
+      equipWeapon('bow');
+      W.hud.toast('Cupid’s Bow · Unlimited heart arrows');
+      return;
+    }
     if (player.gunslingerLevel && player.currentWeapon === 'deagle') {
       equipWeapon('deagle');
       W.hud.toast('Dual pistols · Axe · 5 cooked meat · 4 chips');
