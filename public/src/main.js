@@ -240,6 +240,7 @@
 
       W.world.update(dt, dayT, W.player.pos);
       W.player.update(dt);
+      W.forestMist.update(dt);
       const night = W.world.isNight();
 
       if (role === 'client') {

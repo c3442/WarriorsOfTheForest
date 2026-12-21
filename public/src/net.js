@@ -230,7 +230,17 @@
     }
   };
 
+  net.sendForestMist = function (x, y, z, sender) {
+    for (const c of net._conns) {
+      if (c.open && c !== sender) c.send({ t: 'forestMist', x, y, z });
+    }
+  };
+
   function onHostData(conn, m) {
+    if (m.t === 'forestMist') {
+      if (W.forestMist.bloom(m.x, m.y, m.z)) net.sendForestMist(m.x, m.y, m.z, conn);
+      return;
+    }
     if (m.t === 'pose') {
       ensureAvatar(conn.peer).pose = m;
       setRemoteSkin(conn.peer, m.skin);
@@ -269,6 +279,10 @@
   };
 
   function onClientData(m, opts) {
+    if (m.t === 'forestMist') {
+      W.forestMist.bloom(m.x, m.y, m.z);
+      return;
+    }
     if (m.t === 'init') {
       net.seed = m.seed; net.time = m.time; net.day = m.day;
       opts.onInit && opts.onInit(m.seed);

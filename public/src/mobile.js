@@ -91,6 +91,9 @@
   // secondary actions behind the "⋯ More" button — labelled
   [['KeyZ', '🤐', 'Zip'], ['KeyK', '💤', 'Sleep'], ['KeyR', '🪑', 'Sit/Reload'], ['KeyT', '⚡', 'Skill/Tame'], ['KeyH', '🤚', 'Drop']]
     .forEach(([code, emoji, text]) => { const b = pill(emoji, text); onTap(b, () => tapKey(code)); moreRow.appendChild(b); });
+  const mist = pill('🌿', 'Mist');
+  onTap(mist, () => W.forestMist.throwMist());
+  moreRow.appendChild(mist);
   onTap(more, () => {                            // swap the primary column for the extras
     const open = moreRow.classList.toggle('open');
     acts.style.display = open ? 'none' : 'flex';

@@ -93,7 +93,9 @@
         if (W.hud) W.hud.toast('🪙 Dropped a coin (owner)');
       }
       if (e.code === 'KeyG') player.grab();
-      if (e.code === 'KeyH') { if (player.lubu) player.toggleRedHareSpeed(); else player.dropBerry(); }
+      if (e.code === 'KeyH' && e.shiftKey) {
+        if (!e.repeat) W.forestMist.throwMist();
+      } else if (e.code === 'KeyH') { if (player.lubu) player.toggleRedHareSpeed(); else player.dropBerry(); }
       if (e.code === 'KeyB') { if (player.canFly) player.toggleFly(); else player.useBandaid(); }
       if (e.code === 'KeyZ') player.zipTent();
       if (e.code === 'KeyK') {
