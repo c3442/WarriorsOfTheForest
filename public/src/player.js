@@ -748,6 +748,7 @@
   // Press/release routing: the bow draws on hold & looses on release; everything
   // else swings/fires immediately on press.
   player.useClassAbility = function () {
+    const chant = player.multiClasses?.includes('huss') === true;
     const leap = player.berserkerLevel >= 3;
     const rapid = player.gunslingerLevel >= 3;
     if (leap && player.grounded && !player.sleeping && !player.sitting) {
@@ -761,7 +762,8 @@
       player.rapidUntil = player._t + 10;
       W.hud.banner('🤠 QUICK DRAW', '3× pistol fire for 10 seconds', '#ffcf5c');
     }
-    return leap || rapid;
+    if (chant) W.sfx.huss();
+    return chant || leap || rapid;
   };
 
   function damageMultiplier() {

@@ -54,9 +54,59 @@
     src.start(t); src.stop(t + dur + 0.02);
   }
 
+  let chantVoice = null;
+  // If a browser has no speech engine, synthesize three "h-uh-ss" syllables.
+  function synthChant() {
+    if (!ctx()) return;
+    for (let i = 0; i < 3; i++) {
+      const t = now() + i * .52;
+      noise(.1, .24, 'bandpass', 1300, 850, t);
+      const voice = ac.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(162 + i * 12, t);
+      voice.frequency.linearRampToValueAtTime(103, t + .27);
+      for (const hz of [660, 1200, 2600]) {
+        const filter = ac.createBiquadFilter(), gain = ac.createGain();
+        filter.type = 'bandpass';
+        filter.frequency.value = hz;
+        filter.Q.value = 6;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(hz > 2000 ? .35 : .95, t + .07);
+        gain.gain.linearRampToValueAtTime(0, t + .28);
+        voice.connect(filter); filter.connect(gain); gain.connect(master);
+      }
+      voice.start(t); voice.stop(t + .29);
+      noise(.21, .28, 'highpass', 5200, 6800, t + .235);
+    }
+  }
+
   const sfx = {
+    huss() {
+      if (muted) return;
+      sfx.resume();
+      const speech = window.speechSynthesis;
+      if (!speech || !window.SpeechSynthesisUtterance) return synthChant();
+      if (chantVoice) speech.cancel();
+      // Mixed case keeps speech engines from spelling out an acronym.
+      const line = new window.SpeechSynthesisUtterance('Huss! Huss! Huss!');
+      line.lang = 'en-US';
+      line.pitch = .85;
+      line.rate = 1.15;
+      chantVoice = line;
+      line.onend = () => { if (chantVoice === line) chantVoice = null; };
+      line.onerror = e => {
+        if (chantVoice !== line) return;
+        chantVoice = null;
+        if (!muted && !['canceled', 'interrupted'].includes(e.error)) synthChant();
+      };
+      speech.speak(line);
+    },
     resume() { if (ctx() && ac.state === 'suspended') ac.resume(); },
-    setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.85; },
+    setMuted(m) {
+      muted = m;
+      if (master) master.gain.value = m ? 0 : 0.85;
+      if (m && chantVoice) { chantVoice = null; window.speechSynthesis.cancel(); }
+    },
     // axe on wood: sharp chip + woody thud
     chop() { noise(0.13, 0.5, 'lowpass', 2600, 500); tone(210, 90, 0.12, 'triangle', 0.35); },
     // weapon connecting with flesh
