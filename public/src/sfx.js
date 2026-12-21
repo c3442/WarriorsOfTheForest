@@ -71,12 +71,12 @@
         filter.frequency.value = hz;
         filter.Q.value = 6;
         gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(hz > 2000 ? .35 : .95, t + .07);
+        gain.gain.linearRampToValueAtTime(hz > 2000 ? .5 : 1.3, t + .07);
         gain.gain.linearRampToValueAtTime(0, t + .28);
         voice.connect(filter); filter.connect(gain); gain.connect(master);
       }
       voice.start(t); voice.stop(t + .29);
-      noise(.21, .28, 'highpass', 5200, 6800, t + .235);
+      noise(.21, .38, 'highpass', 5200, 6800, t + .235);
     }
   }
 
@@ -90,13 +90,29 @@
       // Mixed case keeps speech engines from spelling out an acronym.
       const line = new window.SpeechSynthesisUtterance('Huss! Huss! Huss!');
       line.lang = 'en-US';
+      line.volume = 1;
       line.pitch = .85;
       line.rate = 1.15;
       chantVoice = line;
-      line.onend = () => { if (chantVoice === line) chantVoice = null; };
-      line.onerror = e => {
+      // Leave room for the voice, which uses a separate browser audio output.
+      line.onstart = () => {
+        if (!master || muted || chantVoice !== line) return;
+        const gain = master.gain, t = now();
+        gain.cancelScheduledValues(t);
+        gain.setTargetAtTime(.22, t, .02);
+        gain.setTargetAtTime(.85, t + 3, .08);
+      };
+      line.onend = () => {
         if (chantVoice !== line) return;
         chantVoice = null;
+        if (master && !muted) {
+          master.gain.cancelScheduledValues(now());
+          master.gain.setTargetAtTime(.85, now(), .07);
+        }
+      };
+      line.onerror = e => {
+        if (chantVoice !== line) return;
+        line.onend();
         if (!muted && !['canceled', 'interrupted'].includes(e.error)) synthChant();
       };
       speech.speak(line);
@@ -104,7 +120,10 @@
     resume() { if (ctx() && ac.state === 'suspended') ac.resume(); },
     setMuted(m) {
       muted = m;
-      if (master) master.gain.value = m ? 0 : 0.85;
+      if (master) {
+        master.gain.cancelScheduledValues(now());
+        master.gain.setValueAtTime(m ? 0 : 0.85, now());
+      }
       if (m && chantVoice) { chantVoice = null; window.speechSynthesis.cancel(); }
     },
     // axe on wood: sharp chip + woody thud
