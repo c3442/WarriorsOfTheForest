@@ -9,11 +9,12 @@
   let OWNER = false; try { OWNER = LS.getItem('wotf_owner') === 'lin8up'; } catch (e) {}   // the maker has infinite coins
 
   // Class definitions. `villager` is the free default everyone starts with.
-  function automaticClass(id, name, emoji) {
+  function automaticClass(id, name, emoji, extra = {}) {
     return {
       id, name, emoji, stars: 5, cost: 0, hidden: true, automatic: true,
       blurb: 'Automatically active while your name is ' + name + '.',
-      perks: ['5× movement speed', '10× weapon damage', '5× health (500 HP)', 'Keeps all three equipment slots free'],
+      ...extra,
+      perks: [...(extra.perks || []), '5× movement speed', '10× weapon damage', '5× health (500 HP)', 'Keeps all three equipment slots free'],
       speedMult: 5, spawnHealth: 500, weaponMult: 10,
     };
   }
@@ -113,18 +114,16 @@
     },
     huss: automaticClass('huss', 'HUSS', '⚡'),
     godisreal: automaticClass('godisreal', 'GOD IS REAL', '✨'),
-    kawaii: {
-      id: 'kawaii', stars: 5, name: 'Kawaii Fighter', emoji: '💕', cost: 0, hidden: true, automatic: true,   // 🥚 secret: only appears if your name is Sophia
+    kawaii: automaticClass('kawaii', 'Kawaii Fighter', '💕', {
       blurb: 'A secret cupid warrior — endless love, and enemies who just can’t fight back. 💖',
       perks: ['💘 Cupid’s Bow — unlimited heart arrows', '💫 Heart arrows STUN foes for 2s', '💗 Hearts pop overhead & drop their defense 5s'],
       kawaii: true,
-    },
-    catmaster: {
-      id: 'catmaster', stars: 5, name: 'Cat Master', emoji: '🐱', cost: 0, hidden: true, automatic: true,   // 🥚 secret: only appears if your name is Vivian
+    }),
+    catmaster: automaticClass('catmaster', 'Cat Master', '🐱', {
       blurb: 'A secret feline commander — press K to conjure cats. Every cat makes you hit harder… but they’re fragile. 🐾',
       perks: ['🐱 Press K to spawn a cat (5s cooldown)', '💪 The more cats you have, the stronger you hit', '💔 Cats are fragile — foes one-shot them'],
       catmaster: true,
-    },
+    }),
     engineer: {
       id: 'engineer', stars: 4, name: 'Engineer', emoji: '🛠️', cost: 1000,
       blurb: 'Master of defense — your base loads in pre-fortified with barbed wire, spikes and auto-sentries.',
