@@ -97,6 +97,19 @@
     };
     nameInput.addEventListener('input', () => { nameInput.style.borderColor = ''; });
 
+    // --- your username is SAVED: pick it once and it sticks forever (until you change it) ---
+    const NAME_KEY = 'wotf_username';
+    const saveName = () => { const nm = nameInput.value.trim().slice(0, 12); try { if (nm) localStorage.setItem(NAME_KEY, nm); } catch (e) {} };
+    try {
+      const saved = (localStorage.getItem(NAME_KEY) || '').trim().slice(0, 12);
+      if (saved && !nameInput.value.trim()) {
+        nameInput.value = saved;
+        if (W.classes && W.classes.setName) W.classes.setName(saved);   // secret classes follow your saved name too
+      }
+    } catch (e) {}
+    nameInput.addEventListener('input', saveName);    // edit the box -> new name saved
+    nameInput.addEventListener('change', saveName);
+
     // --- skin (boy/girl) + axe-colour picks ---
     W.player.skin = W.player.skin || 'boy';
     if (W.player.axeColor == null) W.player.axeColor = 0x8a8f96;
