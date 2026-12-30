@@ -26,6 +26,14 @@
       perks: ['Balanced health & speed', '50% chance to revive on death ✨'],
       reviveChance: 0.5,
     },
+    dragon: {
+      id: 'dragon', name: 'Dragon Warrior', stars: 5, emoji: '🐉', cost: 0, free: true,
+      spawnHealth: 190, speedMult: 1.9, weaponMult: 1.9,
+      blurb: 'Wield the Dragon Spear. E toggles abilities 1–5. Shift+E eats food.',
+      perks: ['190 HP · 1.9× speed and damage', '1 · Fury — triple your next swing (10s)',
+        '2 · Flash — dash 20 units forward (16s)', '3 · Hundred Jabs — aim 100 rapid spear thrusts (30s)',
+        '4 · Dragon Shield — block the next strike (60s)', '5 · Cavalry — mount up and rally up to 50 riders (5 min)'],
+    },
     berserker: {
       id: 'berserker', stars: 3, name: 'Berserker', emoji: '🪓', cost: 0, free: true,
       blurb: 'Fight harder as your health falls. One guaranteed revive per run.',
@@ -186,7 +194,7 @@
       axe: true, attackDmg: 500, axeLevel: 40,
     },
   };
-  const ORDER = ['berserker', 'gunslinger', 'medic'];
+  const ORDER = ['dragon', 'berserker', 'gunslinger', 'medic'];
 
   function num(k, d) { const v = parseInt(LS.getItem(k), 10); return isNaN(v) ? d : v; }
   function ownedSet() { try { return new Set(JSON.parse(LS.getItem(KEY_OWNED) || '[]')); } catch (e) { return new Set(); } }
@@ -314,11 +322,12 @@
     // Apply the selected class to a freshly-initialised player object.
     applyToPlayer(p) {
       if (!p) return null;
-      let ids = classes.equippedIds();
+      let ids = W.dragon?.testing ? ['dragon'] : classes.equippedIds();
       if (!ids.length) ids = ['villager'];
       const d = mergeDefs(ids);       // merged, "upgrade wins"; single class -> that class's values
       p.multiClasses = ids.slice();   // the classes you actually have equipped
       p.playerClass = d.id;
+      p.isDragon = ids.includes('dragon');
       p.berserkerLevel = ids.includes('berserker') ? classes.level('berserker') : 0;
       p.gunslingerLevel = ids.includes('gunslinger') ? classes.level('gunslinger') : 0;
       p.rageRevive = !!p.berserkerLevel;
@@ -401,6 +410,11 @@
       }
       // Apply automatic class stats after level scaling and class health penalties.
       p.weaponMult = 1;
+      if (p.isDragon) {
+        p.maxHealth = p.health = DEFS.dragon.spawnHealth;
+        p.speedMult = DEFS.dragon.speedMult;
+        p.weaponMult = DEFS.dragon.weaponMult;
+      }
       const automatic = ids.map(id => DEFS[id]).find(def => def.automatic && def.weaponMult);
       if (automatic) {
         p.health = p.maxHealth = automatic.spawnHealth;
@@ -410,7 +424,7 @@
       p.classSpeedMult = p.speedMult;
       if (p.isVampire) { const vm = lvl === 1 ? 1 : (lvl === 2 ? 1.8 : 3.2); p._vampDayHp = Math.round(5000 * vm); p._vampNightHp = Math.round(15000 * vm); }
       // multiclass: start holding the PRIMARY (slot-1) class's weapon if it grants one
-      const pw = classWeapon(ids[0]) || (p.gunslingerLevel ? 'deagle' : null); if (pw) p.currentWeapon = pw;
+      const pw = p.isDragon ? 'spear' : classWeapon(ids[0]) || (p.gunslingerLevel ? 'deagle' : null); if (pw) p.currentWeapon = pw;
       return d;
     },
   });

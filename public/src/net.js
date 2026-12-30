@@ -30,6 +30,7 @@
 
   // Per-class avatar skins: base humanoid recoloured + a signature hat/accessory.
   const CLASS_SKINS = {
+    dragon:     { shirt: 0xb51624, pants: 0x38151b, hat: 'helm', cape: 0xe1a643 },
     medic:      { shirt: 0xe3fff4, pants: 0x206355, hat: 'cap' },
     berserker:  { shirt: 0xa43524, pants: 0x40291c, hat: 'helm', cape: 0x701c12 },
     gunslinger: { shirt: 0xc79242, pants: 0x293745, hat: 'brim' },
@@ -238,6 +239,7 @@
   };
 
   function onHostData(conn, m) {
+    if (m.t === 'cavalry') return W.dragon.request(conn, net.remote[conn.peer]?.pose);
     if (m.t === 'aid' || m.t === 'mist') {
       const source = net.remote[conn.peer]?.pose;
       if (!source?.medic || source.ghost || source.down) return;
@@ -299,6 +301,7 @@
       net.seed = m.seed; net.time = m.time; net.day = m.day;
       opts.onInit && opts.onInit(m.seed);
     } else if (m.t === 'snap') {
+      W.dragon.receive(m.cavalry);
       net.medicParty = m.medicParty || [];
       net.allyBerserker = !!m.allyBerserker;
       net.time = m.time; net.day = m.day; net.enemySnap = m.e;
@@ -460,7 +463,7 @@
     if (net.role === 'host') {
       net.time = timeOfDay; net.day = day; // keep current so late joiners sync via init
       const players = { host: Object.assign({ name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() }, pose) };
-      const snap = { t: 'snap', time: timeOfDay, day, e: W.enemies.serialize(), p: players };
+      const snap = { t: 'snap', cavalry: W.dragon.snapshot(), time: timeOfDay, day, e: W.enemies.serialize(), p: players };
       // Clients receive only the host pose, so relay the bonus separately.
       const sources = net._conns.filter(c => c.open && net.remote[c.peer]?.pose?.berserker);
       for (const conn of net._conns) {
@@ -468,7 +471,7 @@
       }
     } else if (net.role === 'client') {
       const conn = net._conns[0];
-      if (conn && conn.open) conn.send({ t: 'pose', health: W.player.health, maxHealth: W.player.maxHealth, medic: !!W.player.isMedic, hurt: W.player.health < W.player.maxHealth, berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
+      if (conn && conn.open) conn.send({ t: 'pose', dragon: !!W.player.isDragon, health: W.player.health, maxHealth: W.player.maxHealth, medic: !!W.player.isMedic, hurt: W.player.health < W.player.maxHealth, berserker: !!W.player.berserkerLevel, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, name: net.myName, skin: W.player.skin, down: !!W.player.downed, ghost: !!W.player.ghost, asleep: W.player.sleepReady() });
     }
   };
 
@@ -485,11 +488,15 @@
     }
   };
 
-  net.sendHit = function (id, dmg) {
+  net.requestCavalry = function () {
+    const conn = net._conns[0];
+    if (conn?.open) conn.send({ t: 'cavalry' });
+  };
+  net.sendHit = function (id, dmg, from = W.player.pos) {
     const conn = net._conns[0];
     if (conn && conn.open) {
       const e = W.enemies.list.find((x) => x.id === id);
-      conn.send({ t: 'hit', id, dmg: dmg || ATTACK_DMG, x: W.player.pos.x, z: W.player.pos.z, k: e && e.kind === 'werewolf' ? 1 : 0 });
+      conn.send({ t: 'hit', id, dmg: dmg || ATTACK_DMG, x: from.x, z: from.z, k: e && e.kind === 'werewolf' ? 1 : 0 });
     }
   };
 

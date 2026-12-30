@@ -1471,6 +1471,7 @@
         const dd = Math.hypot(t.pos.x - g.position.x, t.pos.z - g.position.z);
         if (dd < bestD) { bestD = dd; tgt = t; }
       }
+      tgt = W.dragon?.closerRider(g.position, bestD) || tgt;
       const dx = tgt.pos.x - g.position.x;
       const dz = tgt.pos.z - g.position.z;
       const d = Math.hypot(dx, dz) || 1;

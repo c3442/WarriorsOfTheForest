@@ -84,7 +84,8 @@
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'KeyQ' && !e.repeat) player.pressAttack(true);
       if (e.code === 'KeyX') player.switchWeapon();
-      if (e.code === 'KeyE') player.eat();
+      if (player.isDragon && W.dragon.input(e)) return;
+      if (e.code === 'KeyE' && !e.repeat) player.eat();
       if (e.code === 'KeyF') player.interactF();
       if (e.code === 'KeyV' && !e.repeat) { if (player.isMedic) player.useMedkit(); else if (OWNER) player.teleportVillage(); }   // Medic: medkit · owner-only: warp to the village
       if (e.code === 'KeyO' && OWNER && player.active && W.coins) {   // owner-only: drop a treeling coin just ahead
@@ -600,13 +601,15 @@
     player.shield3d = g;
   }
 
-  const WEAPON_OBJ = () => ({ fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, blade: player.blade, halberd: player.halberd, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
+  const WEAPON_OBJ = () => ({ spear: player.spear, fists: player.fists, axe: player.axe, sword: player.sword, katana: player.katana, blade: player.blade, halberd: player.halberd, mace: player.mace, scythe: player.scythe, scepter: player.scepter, shotgun: player.shotgun, rifle: player.rifle, deagle: player.deagle, bow: player.bow });
   function equipWeapon(which) {
-    const have = { fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, blade: !!player.hasBlade, halberd: !!player.hasHalberd, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
+    if (player.isDragon && W.dragon.barrage()) which = 'spear';
+    const have = { spear: player.isDragon, fists: true, axe: !!player.hasAxe, bow: !!player.hasBow, sword: !!player.hasSword, katana: !!player.hasKatana, blade: !!player.hasBlade, halberd: !!player.hasHalberd, mace: !!player.hasMace, scythe: !!player.hasScythe, scepter: !!player.hasScepter, shotgun: !!player.hasShotgun, rifle: !!player.hasRifle, deagle: !!player.hasDeagle };
     if (!have[which]) which = player.hasAxe ? 'axe' : 'fists';
     player._bowDrawing = false; player._bowCharge = 0; player._bowSnap = undefined;   // cancel any draw
     if (player.bowNock && player._nockHome) { player.bowNock.visible = true; player.bowNock.position.copy(player._nockHome); }
     const objs = WEAPON_OBJ();
+    if (player.spear) player.spear.visible = which === 'spear';
     if (player.fists) player.fists.visible = which === 'fists';
     if (player.katana) player.katana.visible = which === 'katana';
     if (player.mace) player.mace.visible = which === 'mace';
@@ -652,6 +655,7 @@
   // X cycles through the weapons you own (bow → axe → sword → shotgun).
   player.switchWeapon = function () {
     const order = ['fists'];
+    if (player.isDragon) order.push('spear');
     if (player.hasBow) order.push('bow');
     if (player.hasAxe) order.push('axe');
     if (player.hasSword) order.push('sword');
@@ -668,7 +672,7 @@
     const i = order.indexOf(player.currentWeapon);
     equipWeapon(order[(i + 1) % order.length]);
     if (W.sfx) W.sfx.select();
-    W.hud.toast({ fists: '👊 Fists', bow: '🏹 Bow', axe: player.berserkerLevel ? '🪓 Dual axes' : '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: player.gunslingerLevel ? '🔫 Dual pistols' : '🔫 Revolver' }[player.currentWeapon] + ' equipped');
+    W.hud.toast({ spear: '🐉 Dragon Spear', fists: '👊 Fists', bow: '🏹 Bow', axe: player.berserkerLevel ? '🪓 Dual axes' : '🪓 Axe', sword: '⚔️ Sword', katana: '🗡️ Katana', blade: '⚔️ Blade', halberd: '🌌 Sky Piercer', mace: '🔨 Spiked Mace', scythe: '🌾 Vampire Scythe', scepter: '🪄 Arcane Scepter', shotgun: '🔫 Sawed-off shotgun', rifle: '🎯 Rifle', deagle: player.gunslingerLevel ? '🔫 Dual pistols' : '🔫 Revolver' }[player.currentWeapon] + ' equipped');
   };
 
   // --- 10-slot number-key hotbar (press 1-9,0) --------------------------------
@@ -677,6 +681,7 @@
   // live in the inventory (press I).
   const SACK = { key: 'sack', ic: '🎒', name: 'Sack' };
   const WEAPONS = [
+    { key: 'spear', ic: '🔱', name: 'Dragon Spear' },
     { key: 'axe', ic: '🪓', name: 'Axe' },
     { key: 'deagle', ic: '🔫', name: 'Revolver' },
     { key: 'bow', ic: '🏹', name: 'Bow' },
@@ -689,7 +694,7 @@
     { key: 'mace', ic: '🔨', name: 'Spiked Mace' },
     { key: 'scepter', ic: '🪄', name: 'Arcane Scepter' },
   ];
-  const OWN_FLAG = { axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', blade: 'hasBlade', halberd: 'hasHalberd', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
+  const OWN_FLAG = { spear: 'isDragon', axe: 'hasAxe', deagle: 'hasDeagle', bow: 'hasBow', shotgun: 'hasShotgun', rifle: 'hasRifle', sword: 'hasSword', katana: 'hasKatana', blade: 'hasBlade', halberd: 'hasHalberd', scythe: 'hasScythe', mace: 'hasMace', scepter: 'hasScepter' };
   // Pack owned gear into the EARLIEST free slots — no fixed gaps: slot 1 = sack,
   // then each weapon you actually own fills 2, 3, 4… in order (nothing lands on
   // slot 6/8 while earlier slots sit empty).
@@ -774,6 +779,7 @@
     return (player.weaponMult || 1) * (player.teamMult || 1) * rage * (ally ? 1.2 : 1);
   }
 
+  player.combatMultiplier = damageMultiplier;
   player.pressAttack = function (held) {
     if (!player.alive || !player.active || player.ghost) return;   // ghosts can't attack
     if (player.currentWeapon === 'bow') player.startDraw();
@@ -818,6 +824,7 @@
 
   player.attack = function () {
     if (!player.alive || !player.active) return;
+    if (player.isDragon && W.dragon.barrage()) return;
     const now = player._t;
     let cd = player.currentWeapon === 'scythe' ? 1.1 : ATTACK_CD;   // the scythe swings slow but hits like a truck
     if (player.currentWeapon === 'deagle' && player.gunslingerLevel) {
@@ -838,12 +845,13 @@
     if (player.currentWeapon === 'deagle') { fireDeagle(); return; }
     if (player.currentWeapon === 'scepter') { fireScepter(); return; }
 
+    const fury = player.isDragon ? W.dragon.swing() : 1;
     // melee swing whoosh (heavier for the mace / scythe)
     if (W.sfx) { const heavy = player.currentWeapon === 'mace' || player.currentWeapon === 'scythe'; W.sfx[heavy ? 'heavySwing' : 'swing'](); }
 
     const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 0, y: 0 }, player.camera);
-    ray.far = player.currentWeapon === 'fists' ? 2.6 : player.attackRange;
+    ray.far = player.currentWeapon === 'spear' ? 6 : player.currentWeapon === 'fists' ? 2.6 : player.attackRange;
 
     const targets = [];
     W.world.trees.forEach((t) => { if (t.userData.alive) targets.push(t); });
@@ -864,7 +872,9 @@
       let dmg;
       const meleeBuff = (player.unrivaledT || 0) > 0 ? 10 : 1;   // Lü Bu Unrivaled Strength: 10× melee
       const mult = meleeBuff * (player.headMult || 1) * damageMultiplier() * (player.classDmgMult || 1);
-      if (player.currentWeapon === 'axe') {
+      if (player.currentWeapon === 'spear') {
+        dmg = Math.round((head ? 25 : 15) * mult);
+      } else if (player.currentWeapon === 'axe') {
         dmg = Math.round(axeDamage(head) * mult);
       } else if (player.currentWeapon === 'blade' || player.currentWeapon === 'halberd') {
         dmg = Math.round(player.attackDmg * (head ? 2 : 1) * mult);
@@ -872,6 +882,7 @@
         dmg = player.attackDmg * mult;
         if (head) dmg = Math.round(dmg * 2.2);
       }
+      dmg *= fury;
       if (W.net && W.net.role === 'client') {
         W.net.sendHit(root.userData.id, dmg);  // host resolves the damage
       } else {
@@ -886,9 +897,9 @@
       if (W.sfx) { if (head) W.sfx.headshot(); else if (player.currentWeapon === 'mace' && W.sfx.maceHit) W.sfx.maceHit(); else W.sfx.hit(); }
       if (head) { W.hud.toast('🎯 HEADSHOT! ' + dmg); onHeadshot(); }
     } else if (root.userData.type === 'villager') {
-      hitVillager(root, Math.max(10, Math.round(player.attackDmg || 20)));
+      hitVillager(root, fury * Math.max(10, Math.round((player.attackDmg || 20) * (player.weaponMult || 1))));
     } else if (root.userData.type === 'tree') {
-      const dmg = 10 + player.axeLevel * 5;                 // sharper axe = bigger chips
+      const dmg = fury * (10 + player.axeLevel * 5);                 // sharper axe = bigger chips
       if (W.sfx) W.sfx.chop();
       const wood = W.world.chopTree(root, dmg);
       showTreeHealth(root, dmg);                            // floating damage + a health bar
@@ -1398,6 +1409,7 @@
       return;
     }
     player.hasAxe = true;
+    if (player.isDragon) { equipWeapon('spear'); return; }
     if (player.isKawaii && player.currentWeapon === 'bow') {
       equipWeapon('bow');
       W.hud.toast('Cupid’s Bow · Unlimited heart arrows');
@@ -2377,9 +2389,10 @@
     if (player.redHare) player.stepRedHare(dt);
   };
 
-  player.takeDamage = function (amount) {
+  player.takeDamage = function (amount, environmental = false) {
     if (!player.alive || player.downed || player.ghost) return;   // ghosts are invulnerable
     if (player.invisible) return;   // Hades Helm of Darkness: invulnerable while invisible (only your own attacks break it)
+    if (!environmental && amount > 0 && player.isDragon && W.dragon.block()) return;
     if (player.sleeping) player.wake(true);     // a hit jolts you awake
     amount *= player.armor;          // wooden armor reduces incoming damage
     if (player.defenceReduction) amount *= (1 - player.defenceReduction);   // Lü Bu: 30% defence
@@ -3396,8 +3409,8 @@
       player.thirst = U.clamp(player.thirst - 1.15 * dt, 0, 100);
     }
     if (player.playerClass === 'ninja') player.thirst = 100;                        // Ninja never thirsts (F throws stars, not drink)
-    if (player.hunger <= 0) player.takeDamage(2.2 * dt);
-    if (player.thirst <= 0) player.takeDamage(2.0 * dt);
+    if (player.hunger <= 0) player.takeDamage(2.2 * dt, true);
+    if (player.thirst <= 0) player.takeDamage(2.0 * dt, true);
     if (player.hunger > 40 && player.thirst > 25 && player._t - player.lastHurt > 4) {
       player.health = U.clamp(player.health + 1.6 * dt, 0, player.maxHealth || 100);   // class cap (Scout regens to 60)
     }
@@ -3519,6 +3532,7 @@
   function animateAxe(dt, moving) {
     let w = player.weapon;
     if (!w) return;
+    if (w === player.spear) { W.dragon.animateSpear(dt, moving); return; }
     if (w === player.axe && player.berserkerLevel) {
       const idle = player.leftAxeSwing ? player.axe : player.leftAxe;
       idle.rotation.copy(player.weaponRest);

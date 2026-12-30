@@ -196,7 +196,12 @@
     started = true; paused = false;
     W.player.active = true;
     if (W.classes) W.classes.setName(W.net.myName);
-    if (W.classes) { const d = W.classes.applyToPlayer(W.player); if (W.player.equipCurrent) W.player.equipCurrent(); if (d && d.id !== 'villager' && W.hud) W.hud.banner(d.emoji + ' ' + d.name.toUpperCase(), d.blurb, '#8fbfff'); }
+    if (W.classes) {
+      const d = W.classes.applyToPlayer(W.player);
+      W.dragon.init();
+      W.player.equipCurrent();
+      if (d && d.id !== 'villager' && !W.player.isDragon) W.hud.banner(d.emoji + ' ' + d.name.toUpperCase(), d.blurb, '#8fbfff');
+    }
     if (W.talents) W.talents.applyToPlayer(W.player);   // stack bought talents (Gunslinger, …)
     if (W.player.spawnStarterBox) {                                     // personal starter box (press F: Deagle + axe + 5 wolf meat)
       const ni = document.getElementById('nameInput');
@@ -206,7 +211,8 @@
     document.getElementById('startOverlay').classList.add('hidden');
     renderer.domElement.focus();
     renderer.domElement.requestPointerLock();
-    W.hud.banner('SURVIVE', W.net.role ? 'Co-op — survive together' : 'Chop wood by day · fight beasts by night', '#cfe8b6');
+    if (W.player.isDragon) W.hud.banner('🐉 DRAGON WARRIOR', 'E · abilities 1–5    Shift+E · eat', '#ffcd65');
+    else W.hud.banner('SURVIVE', W.net.role ? 'Co-op — survive together' : 'Chop wood by day · fight beasts by night', '#cfe8b6');
   }
   W._begin = beginGame;   // lobby party-boxes drive host/client co-op starts through this
 
@@ -254,6 +260,7 @@
 
       W.world.update(dt, dayT, W.player.pos);
       W.player.update(dt);
+      W.dragon.update(dt);
       W.forestMist.update(dt);
       const night = W.world.isNight();
 

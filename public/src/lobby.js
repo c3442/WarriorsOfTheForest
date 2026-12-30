@@ -442,7 +442,7 @@
   }
   // Level display + Upgrade button (Lv2 = 2x price, Lv3 = 5x price)
   function upgradeAction(id) {
-    const K = W.classes; if (!K.owned(id)) return '';
+    const K = W.classes; if (id === 'dragon' || !K.owned(id)) return '';
     const lv = K.level(id), stars = '★'.repeat(lv) + '☆'.repeat(3 - lv);
     let btn;
     if (lv >= 3) btn = '<div style="text-align:center;padding:9px;color:#ffd873;font-weight:bold;">★ MAX LEVEL ★</div>';
@@ -1482,6 +1482,18 @@
   const wait = setInterval(() => {
     if (!(W._scene && W._cam)) return;
     clearInterval(wait);
+    if (W.dragon?.testing) {
+      const overlay = document.getElementById('startOverlay');
+      const launch = document.createElement('button');
+      launch.className = 'btn';
+      launch.textContent = '🐉 OWNER TEST · DRAGON WARRIOR';
+      launch.onclick = () => { W.net.myName = 'Dragon Test'; W._begin(7349); };
+      for (const child of overlay.children) child.style.display = 'none';
+      const hint = document.createElement('p');
+      hint.textContent = 'E · Skills 1–5    /    F8 · Reset cooldowns    /    F9 · Spawn enemy';
+      overlay.append(launch, hint);
+      return;
+    }
     try {
       scene = W._scene; cam = W._cam;
       canvas = document.querySelector('#app canvas') || document.querySelector('canvas');
