@@ -1,4 +1,4 @@
-/* Web Audio effects and streamed HUSS chant with an offline fallback.
+/* Web Audio effects and locally hosted HUSS chant with an offline fallback.
    W.sfx.chop(), .hit(), .headshot(), .bow(), .shotgun(), .hurt(), .die(),
    .eat(), .drink(), .kill(), .craft(), .select(), .step(), .portal().
    The audio context is created lazily and resumed on the first user gesture
@@ -80,9 +80,8 @@
     }
   }
 
-  // @larpniverse chant via https://www.myinstants.com/en/instant/huss-huss-huss-534/
-  // Skip the preceding word and stop before the second repetition.
-  const chantUrl = 'https://www.myinstants.com/media/sounds/huss-huss-huss_LEJDb5h.mp3#t=0.26,1.24';
+  // Original game effect made with generated huffs and synthesized vowels.
+  const chantUrl = 'assets/audio/huss.mp3?v=214';
   let clip = null, clipTimer;
   function stopClip() {
     if (!clip) return;
@@ -115,11 +114,11 @@
         if (clip !== sound || muted) { sound.pause(); return; }
         if (master) master.gain.setTargetAtTime(.22, now(), .02);
         clearTimeout(clipTimer);
-        clipTimer = setTimeout(finish, 1000);
+        clipTimer = setTimeout(finish, 2000);
       };
       clipTimer = setTimeout(fail, 3000);
       sound.src = chantUrl;
-      sound.currentTime = .26;
+      sound.currentTime = 0;
       sound.play().catch(fail);
     },
     hussFallback() {
