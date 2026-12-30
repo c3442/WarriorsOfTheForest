@@ -239,6 +239,7 @@
   };
 
   function onHostData(conn, m) {
+    if (m.t === 'cavalryOrder') return W.dragon.command(conn, net.remote[conn.peer]?.pose, m.order);
     if (m.t === 'cavalry') return W.dragon.request(conn, net.remote[conn.peer]?.pose);
     if (m.t === 'aid' || m.t === 'mist') {
       const source = net.remote[conn.peer]?.pose;
@@ -488,6 +489,10 @@
     }
   };
 
+  net.commandCavalry = function (order) {
+    const conn = net._conns[0];
+    if (conn?.open) conn.send({ t: 'cavalryOrder', order });
+  };
   net.requestCavalry = function () {
     const conn = net._conns[0];
     if (conn?.open) conn.send({ t: 'cavalry' });

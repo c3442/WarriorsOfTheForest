@@ -4,6 +4,7 @@
   const testing = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
     && new URLSearchParams(location.search).get('dragonTest') === '1';
   const cooldown = [10, 16, 30, 60, 300], ready = cooldown.map(() => 0);
+  const orders = ['Follow', 'Stay', 'Attack'];
   const names = ['Fury', 'Flash', '100 Jabs', 'Shield', 'Cavalry'];
   const direction = new THREE.Vector3(), delta = new THREE.Vector3();
   let time = 0, armed = false, fury = false, shield, panel, buttons;
@@ -39,11 +40,14 @@
 
     panel = document.createElement('div');
     panel.style.cssText = 'position:fixed;bottom:86px;left:50%;transform:translateX(-50%);display:flex;gap:3px;z-index:6;white-space:nowrap';
-    buttons = ['E', ...names].map((_, i) => {
+    const commandBar = document.createElement('div');
+    commandBar.style.cssText = 'position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);display:flex;gap:4px';
+    panel.appendChild(commandBar);
+    buttons = ['E', ...names, ...orders].map((_, i) => {
       const b = document.createElement('button');
       b.style.cssText = 'font:bold clamp(10px,1.3vw,14px) system-ui;border:1px solid #aa8844;border-radius:6px;background:#320e14ed;padding:7px .55vw;touch-action:manipulation';
       b.onpointerdown = ev => { ev.stopPropagation(); input({code:i ? 'Digit'+i : 'KeyE', stopImmediatePropagation() {}}); };
-      panel.appendChild(b);
+      (i > 5 ? commandBar : panel).appendChild(b);
       return b;
     });
     document.body.appendChild(panel);
@@ -55,7 +59,17 @@
     panel.style.display = playable() ? 'flex' : 'none';
     buttons[0].textContent = armed ? 'E · Hotbar' : 'E · Dragon skills';
     buttons[0].style.color = '#ffdb90';
-    const statuses = [fury && '×3', '', remaining, shield.visible && '◆', squads.get(local)?.riders.length];
+    const army = squads.get(local);
+    const count = army?.riders.length;
+    orders.forEach((order,i) => {
+      const b = buttons[i+6], selected = army?.order === order;
+      b.hidden = !count || (!armed && !selected);
+      b.textContent = armed ? (i+6)+' '+order : 'Army · '+order;
+      b.style.background = selected ? '#a21b29' : '#320e14ed';
+      b.style.color = selected ? '#fff1c8' : '#ffc7b5';
+      b.setAttribute('aria-pressed',String(selected));
+    });
+    const statuses = [fury && '×3', '', remaining, shield.visible && '◆', count];
     for (let i=0; i<5; i++) {
       const b = buttons[i+1], wait = Math.ceil(ready[i]-time);
       const status = statuses[i];
@@ -74,7 +88,9 @@
     if (!playable()) return false;
     const toggle = e.code === 'KeyE' && !e.shiftKey;
     const test = testing && (e.code === 'F8' || e.code === 'F9');
-    if (!toggle && !test && !(armed && /^(Digit|Numpad)[1-5]$/.test(e.code))) return false;
+    const key = armed && /^(Digit|Numpad)[1-8]$/.test(e.code) ? Number(e.code.slice(-1)) : 0;
+    if (!toggle && !test && !key) return false;
+    if (key > 5 && !squads.get(local)?.riders.length) return false;
     e.stopImmediatePropagation();
     e.preventDefault?.();
     if (e.repeat) return true;
@@ -89,7 +105,12 @@
         const x = p.pos.x-4*Math.sin(p.yaw), z = p.pos.z-4*Math.cos(p.yaw);
         enemy.group.position.set(x,W.world.heightAt(x,z),z);
       }
-    } else cast(Number(e.code.slice(-1))-1);
+    } else if (key > 5) {
+      const order = orders[key-6];
+      if (W.net.role === 'client') W.net.commandCavalry(order);
+      else command(local,order);
+      W.hud.toast('🐎 Cavalry · '+order);
+    } else cast(key-1);
     drawUI();
     return true;
   }
@@ -210,7 +231,7 @@
       for (let i=0; i<mesh.count; i++) mesh.setColorAt(i,parts[i%parts.length].color);
       mesh.count = 0;
       p.scene.add(mesh);
-      squads.set(id,{mesh,riders:[],next:0});
+      squads.set(id,{mesh,riders:[],next:0,order:'Attack'});
     }
     return squads.get(id);
   }
@@ -223,10 +244,21 @@
     squads.delete(id);
   }
 
+  function command(id,order) {
+    const s = squads.get(id);
+    if (!s || !orders.includes(order) || s.order === order) return;
+    s.order = order;
+    for (const r of s.riders) {
+      r.target = null;
+      r.scan = time+(r.slot%5)*.04;
+    }
+  }
+
   function rally(id,leader) {
     const s = squad(id);
     if (time < s.next && id !== local) return;
     s.next = time+300;
+    command(id,'Attack');
     const occupied = new Set(s.riders.map(r=>r.slot));
     for (let slot=0; slot<cap; slot++) {
       if (occupied.has(slot)) continue;
@@ -237,43 +269,49 @@
     }
   }
 
-  function stepRider(r,leader,dt,id) {
+  function stepRider(r,leader,dt,id,order) {
     const a = r.pos;
+    const pursue = order === 'Attack', hold = order === 'Stay';
+    // Follow and Stay can strike in reach without chasing enemies.
     if (time >= r.scan) {
       r.scan = time+.2;
       r.target = null;
-      let best = 24*24;
+      let best = pursue ? 24*24 : 2.6*2.6;
       for (const e of W.enemies.list) {
         if (!e.alive) continue;
         const b = e.group.position;
         const d2 = (b.x-a.x)**2+(b.z-a.z)**2;
-        if (d2 < best && (b.x-leader.x)**2+(b.z-leader.z)**2 < 36**2) {
+        if (d2 < best && (!pursue || (b.x-leader.x)**2+(b.z-leader.z)**2 < 36**2)) {
           best = d2;
           r.target = e;
         }
       }
     }
     // Regroup stragglers left behind after a long mounted sprint.
-    if ((leader.x-a.x)**2+(leader.z-a.z)**2 > 75**2) {
+    if (!hold && (leader.x-a.x)**2+(leader.z-a.z)**2 > 75**2) {
       a.x = leader.x+r.x;
       a.z = leader.z+r.z;
       r.target = null;
       W.world.resolveCollision(a,.37,W.world.heightAt(a.x,a.z));
     }
     const enemy = r.target?.alive && r.target;
-    const b = enemy ? enemy.group.position : leader;
-    const dx = b.x-a.x+(enemy ? 0 : r.x), dz = b.z-a.z+(enemy ? 0 : r.z);
+    const b = enemy && enemy.group.position;
+    const chase = pursue && enemy;
+    const dx = (chase ? b.x : leader.x+r.x)-a.x;
+    const dz = (chase ? b.z : leader.z+r.z)-a.z;
     const distance = Math.hypot(dx,dz);
-    const move = Math.min(15.6*dt,distance-(enemy ? 1.28 : .12));
+    const move = hold ? 0 : Math.min(15.6*dt,distance-(chase ? 1.28 : .12));
     r.running = move > 0;
-    if (enemy || r.running) r.yaw = Math.atan2(dx,dz);
+    if (r.running) r.yaw = Math.atan2(dx,dz);
+    else if (enemy) r.yaw = Math.atan2(b.x-a.x,b.z-a.z);
     if (r.running) {
       a.x += move*dx/distance;
       a.z += move*dz/distance;
       W.world.resolveCollision(a,.37,a.y);
     }
     a.y = W.world.heightAt(a.x,a.z);
-    if (enemy && distance <= 2.6 && r.attack <= time+1e-7 && !W.world.wallBetween(a.x,a.z,b.x,b.z)) {
+    if (enemy && r.attack <= time+1e-7 && (b.x-a.x)**2+(b.z-a.z)**2 <= 2.6**2 && !W.world.wallBetween(a.x,a.z,b.x,b.z)) {
+      r.yaw = Math.atan2(b.x-a.x,b.z-a.z);
       r.attack = time+3.6;
       if (W.enemies.damage(enemy.group,30,a)) {
         if (id === local) p.creditKill(enemy.kind);
@@ -319,17 +357,18 @@
       const rows = [];
       for (const r of s.riders) rows.push(Math.round(r.pos.x*10),Math.round(r.pos.z*10),
         Math.round(r.yaw*100), (r.running ? 1 : 0) | (r.attack-time>3.35 ? 2 : 0));
-      data.push([id===local ? 'host' : id.peer,rows]);
+      data.push([id===local ? 'host' : id.peer,rows,s.order]);
     }
     return data;
   }
 
   function receive(data=[]) {
     const seen = new Set();
-    for (const [peer,rows] of data) {
+    for (const [peer,rows,order='Attack'] of data) {
       const id = peer===W.net._peer.id ? local : peer;
       seen.add(id);
       const s = squad(id);
+      s.order = order;
       for (let i=0; i<rows.length; i+=4) {
         const r = s.riders[i/4] ||= {pos:new THREE.Vector3()};
         const x=rows[i]/10, z=rows[i+1]/10;
@@ -369,7 +408,7 @@
         for (let i=s.riders.length-1; i>=0; i--) {
           const r=s.riders[i];
           if (r.hp <= 0) s.riders.splice(i,1);
-          else stepRider(r,leader,elapsed,id);
+          else stepRider(r,leader,elapsed,id,s.order);
         }
       }
       render(s);
@@ -379,6 +418,9 @@
 
   W.dragon = {
     testing,init,input,update,animateSpear,closerRider,snapshot,receive,
+    command(conn,pose,order) {
+      if (pose?.dragon && !pose.down && !pose.ghost) command(conn,order);
+    },
     request(conn,pose) {
       if (pose?.dragon && !pose.down && !pose.ghost) rally(conn,pose);
     },
